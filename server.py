@@ -6,7 +6,7 @@ from flask import Flask
 from flask import request
 
 
-def run_server(handlers: typing.Dict):
+def create_app(handlers: typing.Dict) -> Flask:
     app = Flask("Battlesnake")
 
     @app.get("/")
@@ -32,15 +32,16 @@ def run_server(handlers: typing.Dict):
 
     @app.after_request
     def identify_server(response):
-        response.headers.set(
-            "server", "battlesnake/github/starter-snake-python"
-        )
+        response.headers.set("server", "battlesnake/github/starter-snake-python")
         return response
 
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    return app
+
+
+def run_server(handlers: typing.Dict):
+    app = create_app(handlers)
     host = "0.0.0.0"
     port = int(os.environ.get("PORT", "8000"))
-
-    logging.getLogger("werkzeug").setLevel(logging.ERROR)
-
     print(f"\nRunning Battlesnake at http://{host}:{port}")
-    app.run(host=host, port=port)
+    app.run(host=host, port=port, threaded=True)

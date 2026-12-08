@@ -8,6 +8,14 @@ This project is a great starting point for anyone wanting to program their first
 
 [![Run on Replit](https://repl.it/badge/github/BattlesnakeOfficial/starter-snake-python)](https://replit.com/@Battlesnake/starter-snake-python)
 
+## Strategy (this fork)
+
+- Exact Standard rules simulation (`snake/game.py`).
+- Iterative-deepening paranoid alpha-beta search against the nearest opponents (`snake/search.py`).
+- Evaluation: Voronoi space control, pocket/trap detection, tail-chasing, length lead for head-to-heads, hunger management (`snake/evaluate.py`).
+- Local simulator: `python simulate.py --snakes ours,ours,greedy,greedy --games 40`.
+- Tests: `python -m unittest discover tests`.
+
 ## Technologies Used
 
 This project uses [Python 3](https://www.python.org/) and [Flask](https://flask.palletsprojects.com/). It also comes with an optional [Dockerfile](https://docs.docker.com/engine/reference/builder/) to help with deployment.
