@@ -9,7 +9,6 @@ head-to-head collisions, eating and tails are handled exactly.
 """
 from __future__ import annotations
 
-import itertools
 import time
 
 from .evaluate import LOSS, WIN, Weights, evaluate
@@ -30,7 +29,7 @@ class Searcher:
         me_id: str,
         deadline: float,
         teammates: frozenset = frozenset(),
-        max_adversaries: int = 2,
+        max_adversaries: int = 3,
         adversary_radius: int = 8,
         max_depth: int = 30,
         weights=Weights,
@@ -48,13 +47,15 @@ class Searcher:
         me = state.get(me_id)
         others = [s for s in state.snakes if s.id != me_id]
         self.root_opp_count = sum(1 for s in others if s.id not in teammates)
-        others.sort(key=lambda s: state.manhattan(s.head, me.head))
+        # Closest (and, on ties, longest) snakes first.
+        others.sort(key=lambda s: (state.manhattan(s.head, me.head), -s.length))
         if len(others) == 1:
             adv = others
         else:
             adv = [s for s in others if state.manhattan(s.head, me.head) <= adversary_radius]
             adv = adv[:max_adversaries]
         self.adversary_ids = frozenset(s.id for s in adv)
+        self.best_reply: dict = {}  # position key -> our best move (move ordering)
 
     # ------------------------------------------------------------------ helpers
     def _check_time(self):
@@ -69,8 +70,13 @@ class Searcher:
             moves = [nbrs[0][0]] if nbrs else [DIRECTIONS[0]]
         return moves
 
-    def _background_move(self, state: State, snake, blocked) -> str:
+    def _background_move(self, state: State, snake, blocked, my_target: int, my_len: int) -> str:
         nbrs = neighbor_table(state.width, state.height)
+        # Worst case for us: a longer/equal snake next to our target square takes it.
+        if snake.length >= my_len:
+            for d, c in nbrs[snake.head]:
+                if c == my_target:
+                    return d
         best, best_free = None, -1
         for d, c in safe_moves(state, snake, blocked):
             free = sum(1 for _, nc in nbrs[c] if nc not in blocked)
@@ -93,6 +99,9 @@ class Searcher:
         return None
 
     # ------------------------------------------------------------------ search
+    def _key(self, state: State):
+        return (tuple(tuple(s.body) for s in state.snakes), frozenset(state.food))
+
     def _max(self, state: State, depth: int, ply: int, alpha: float, beta: float) -> float:
         self._check_time()
         t = self._terminal(state, ply)
@@ -102,37 +111,83 @@ class Searcher:
             return evaluate(state, self.me_id, self.teammates, self.weights)
         blocked = blocked_cells(state)
         me = state.get(self.me_id)
+        moves = self._moves(state, me, blocked)
+        key = self._key(state) if len(moves) > 1 else None
+        if key is not None:
+            hint = self.best_reply.get(key)
+            if hint in moves and moves[0] != hint:
+                moves.remove(hint)
+                moves.insert(0, hint)
         best = float("-inf")
-        for m in self._moves(state, me, blocked):
+        best_move = moves[0]
+        for m in moves:
             v = self._min(state, blocked, m, depth, ply, alpha, beta)
             if v > best:
                 best = v
+                best_move = m
             if best > alpha:
                 alpha = best
             if alpha >= beta:
                 break
+        if key is not None:
+            self.best_reply[key] = best_move
         return best
 
-    def _min(self, state, blocked, my_move, depth, ply, alpha, beta) -> float:
-        moves = {self.me_id: my_move}
-        adv_options = []
+    def _reply_sets(self, state: State, blocked, my_move: str):
+        """Yield dicts of opponent moves the minimizing player considers.
+
+        * Every snake not explicitly searched plays a default reply which, if
+          possible, is the head-to-head that kills us.
+        * With 2+ adversaries close to us (distance <= 3) the two closest move
+          jointly (they can pinch us); otherwise each adversary is searched on
+          its own while the others play their default reply. This keeps the
+          4-player search from assuming everybody conspires against us.
+        """
         me = state.get(self.me_id)
+        nbrs = neighbor_table(state.width, state.height)
+        my_target = -1
+        for d, c in nbrs[me.head]:
+            if d == my_move:
+                my_target = c
+        my_len = me.length
+
+        defaults = {}
+        searched = []
         for s in state.snakes:
             if s.id == self.me_id:
                 continue
+            defaults[s.id] = self._background_move(state, s, blocked, my_target, my_len)
             if s.id in self.adversary_ids:
                 opts = self._moves(state, s, blocked)
-                # Try aggressive replies (towards our head) first: better pruning.
-                opts.sort(key=lambda d: _dist_after(state, s.head, d, me.head))
-                adv_options.append((s.id, opts))
-            else:
-                moves[s.id] = self._background_move(state, s, blocked)
+                opts.sort(key=lambda d: _dist_after(state, s.head, d, my_target))
+                searched.append((state.manhattan(s.head, me.head), s.id, opts))
+        searched.sort(key=lambda t: t[0])
 
+        if not searched:
+            yield defaults
+            return
+        close = [t for t in searched if t[0] <= 3]
+        if len(close) >= 2:
+            (_, a, a_opts), (_, b, b_opts) = close[0], close[1]
+            for ma in a_opts:
+                for mb in b_opts:
+                    moves = dict(defaults)
+                    moves[a] = ma
+                    moves[b] = mb
+                    yield moves
+            rest = [t for t in searched if t[1] not in (a, b)]
+        else:
+            rest = searched
+        for _, sid, opts in rest:
+            for m in opts:
+                moves = dict(defaults)
+                moves[sid] = m
+                yield moves
+
+    def _min(self, state, blocked, my_move, depth, ply, alpha, beta) -> float:
         worst = float("inf")
-        ids = [sid for sid, _ in adv_options]
-        for combo in itertools.product(*[opts for _, opts in adv_options]):
-            for sid, d in zip(ids, combo):
-                moves[sid] = d
+        for moves in self._reply_sets(state, blocked, my_move):
+            moves[self.me_id] = my_move
             child = step(state, moves)
             v = self._max(child, depth - 1, ply + 1, alpha, beta)
             if v < worst:

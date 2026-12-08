@@ -13,7 +13,7 @@ Main ideas (from the strategy research):
 """
 from __future__ import annotations
 
-from .game import State, neighbor_table
+from .game import State
 
 WIN = 10_000_000
 LOSS = -10_000_000
@@ -37,68 +37,130 @@ class Weights:
     h2h_danger = 140.0
     h2h_threat = 35.0
     hungry_threshold = 35
+    # Duel (1v1): space difference matters as much as own space; trap harder.
+    duel_opp_space = 4.0
+    duel_opp_trapped = 700.0
 
 
-def voronoi(state: State):
-    """Return (owner, dist, counts) of a simultaneous BFS from every head.
+_MASKS: dict = {}
 
-    owner[c] = index of the snake that reaches c first (-2 contested, -1 none).
+
+def _masks(width: int, height: int):
+    key = (width, height)
+    m = _MASKS.get(key)
+    if m is None:
+        n = width * height
+        full = (1 << n) - 1
+        not_left = 0   # cells with x > 0 (may shift right->left source)
+        not_right = 0  # cells with x < width - 1
+        for c in range(n):
+            x = c % width
+            if x > 0:
+                not_left |= 1 << c
+            if x < width - 1:
+                not_right |= 1 << c
+        m = (full, not_left, not_right)
+        _MASKS[key] = m
+    return m
+
+
+def territory(state: State, mk: int):
+    """Bitboard version of the simultaneous BFS ("Voronoi") from every head.
+
+    Returns (counts, owned_masks, my_food_dist) where my_food_dist is the BFS
+    distance from snake `mk` to the nearest food in its own area (or None).
+
+    * Body cells are walls only until that segment slides away. (Assuming that
+      snakes next to food grow was tried and lost games in the simulator.)
+    * Cells reached by two snakes on the same turn go to the longer one;
+      equal lengths make the cell contested (nobody's, not expanded).
+    * Stalling: a snake whose area has at least `d` cells could have killed
+      time inside it, so at turn `d` it may expand from its whole area (this
+      lets a coiled snake reach its tail and freshly freed body cells).
     """
-    width, height = state.width, state.height
-    n = width * height
-    nbrs = neighbor_table(width, height)
+    width = state.width
+    full, not_left, not_right = _masks(width, state.height)
     snakes = state.snakes
+    food = state.food
 
-    free_at = [0] * n
+    free_at: dict = {}
+    heads = 0
     for s in snakes:
         body = s.body
-        length = len(body)
-        for i, c in enumerate(body):
-            t = length - i
-            if t > free_at[c]:
+        t = len(body)
+        heads |= 1 << body[0]
+        for c in body:
+            if t > free_at.get(c, 0):
                 free_at[c] = t
+            t -= 1
+    release: dict = {}
+    blocked = 0
+    for c, t in free_at.items():
+        bit = 1 << c
+        release[t] = release.get(t, 0) | bit
+        blocked |= bit
+    last_release = max(release) if release else 0
 
-    owner = [-1] * n
-    dist = [-1] * n
+    food_mask = 0
+    for f in food:
+        food_mask |= 1 << f
+
+    order = sorted(range(len(snakes)), key=lambda k: -len(snakes[k].body))
     lengths = [len(s.body) for s in snakes]
-    counts = [0] * len(snakes)
-    frontier = []
-    for k, s in enumerate(snakes):
-        h = s.body[0]
-        if dist[h] == 0:  # two heads on one cell cannot happen after step
-            owner[h] = -2
-            continue
-        owner[h] = k
-        dist[h] = 0
-        frontier.append(h)
-
+    owned = [1 << s.body[0] for s in snakes]
+    frontier = owned[:]
+    counts = [1] * len(snakes)
+    visited = heads
+    my_food = None
     d = 0
-    while frontier:
+    while True:
         d += 1
-        claims = {}
-        for c in frontier:
-            k = owner[c]
-            if k < 0:
-                continue
-            for _, nc in nbrs[c]:
-                if dist[nc] != -1 or free_at[nc] > d:
+        freed = release.get(d)
+        if freed:
+            blocked &= ~freed
+        avail = full & ~visited & ~blocked
+        any_new = False
+        taken = 0
+        i = 0
+        nk = len(order)
+        new = [0] * len(snakes)
+        while i < nk:
+            j = i
+            ln = lengths[order[i]]
+            while j < nk and lengths[order[j]] == ln:
+                j += 1
+            seen = 0
+            dup = 0
+            for k in order[i:j]:
+                src = frontier[k]
+                if counts[k] >= d:
+                    src |= owned[k]
+                if not src:
                     continue
-                prev = claims.get(nc)
-                if prev is None:
-                    claims[nc] = k
-                elif prev >= 0 and prev != k:
-                    if lengths[k] > lengths[prev]:
-                        claims[nc] = k
-                    elif lengths[k] == lengths[prev]:
-                        claims[nc] = -2
-        frontier = []
-        for nc, k in claims.items():
-            dist[nc] = d
-            owner[nc] = k
-            if k >= 0:
-                counts[k] += 1
-            frontier.append(nc)
-    return owner, dist, counts
+                e = ((src & not_right) << 1) | ((src & not_left) >> 1) | (src << width) | (src >> width)
+                g = e & avail & ~taken
+                new[k] = g
+                dup |= seen & g
+                seen |= g
+            if dup:
+                for k in order[i:j]:
+                    new[k] &= ~dup
+            taken |= seen
+            i = j
+        if taken:
+            any_new = True
+            visited |= taken
+        for k in range(len(snakes)):
+            g = new[k]
+            frontier[k] = g
+            if g:
+                owned[k] |= g
+                counts[k] += g.bit_count()
+        if my_food is None and new[mk] & food_mask:
+            my_food = d
+        if not any_new and d >= last_release:
+            break
+    return counts, owned, my_food
 
 
 def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float:
@@ -111,7 +173,7 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     me = snakes[mk]
     my_len = len(me.body)
 
-    owner, dist, counts = voronoi(state)
+    counts, owned, food_dist = territory(state, mk)
     score = 0.0
 
     # --- space -------------------------------------------------------------
@@ -120,10 +182,13 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     if my_space < my_len:
         score -= (my_len - my_space) * w.trapped
     tail = me.body[-1]
-    if owner[tail] != mk and my_space < my_len * 2:
+    if not (owned[mk] >> tail) & 1 and my_space < my_len * 2:
         score -= w.tail_unreachable
 
     # --- opponents -----------------------------------------------------------
+    duel = len(snakes) == 2 and snakes[1 - mk].id not in teammates
+    opp_space_w = w.duel_opp_space if duel else w.opp_space
+    opp_trapped_w = w.duel_opp_trapped if duel else w.opp_trapped
     max_opp_len = 0
     my_head = me.body[0]
     width = state.width
@@ -136,9 +201,9 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
             continue
         olen = len(s.body)
         score -= w.opp_alive
-        score -= counts[k] * w.opp_space
+        score -= counts[k] * opp_space_w
         if counts[k] < olen:
-            score += w.opp_trapped * min(1.0, (olen - counts[k]) / max(1, olen))
+            score += opp_trapped_w * min(1.0, (olen - counts[k]) / max(1, olen))
         if olen > max_opp_len:
             max_opp_len = olen
         oh = s.body[0]
@@ -155,12 +220,6 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     score += lead * w.length_lead
 
     # --- food / health ---------------------------------------------------------
-    food_dist = None
-    for f in state.food:
-        if owner[f] == mk:
-            fd = dist[f]
-            if food_dist is None or fd < food_dist:
-                food_dist = fd
     health = me.health
     if food_dist is None:
         if health < 20:

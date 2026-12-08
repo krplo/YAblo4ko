@@ -40,6 +40,19 @@ def neighbor_table(width: int, height: int):
     return table
 
 
+_CELL_CACHE: dict = {}
+
+
+def neighbor_cells(width: int, height: int):
+    """For every cell: tuple of neighbor cell indices (no directions; faster for BFS)."""
+    key = (width, height)
+    table = _CELL_CACHE.get(key)
+    if table is None:
+        table = tuple(tuple(c for _, c in entry) for entry in neighbor_table(width, height))
+        _CELL_CACHE[key] = table
+    return table
+
+
 class Snake:
     __slots__ = ("id", "name", "squad", "body", "health")
 

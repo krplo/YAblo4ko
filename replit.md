@@ -7,8 +7,8 @@ then 1v1 playoffs (QF/SF single duel, final Bo5).
 ## Layout
 - `main.py` – API handlers + appearance (`info`); `server.py` – Flask app; `wsgi.py` – production entry.
 - `snake/game.py` – board model + exact Standard rules (`step`), shared by search and simulator.
-- `snake/evaluate.py` – position evaluation (Voronoi space, traps, tail reachability, length, food, head-to-head).
-- `snake/search.py` – iterative-deepening paranoid alpha-beta (nearest 2 opponents adversarial, others simple policy).
+- `snake/evaluate.py` – position evaluation (bitboard Voronoi space with stalling, traps, tail reachability, length, food, head-to-head, duel weights).
+- `snake/search.py` – iterative-deepening alpha-beta. Up to 3 nearest opponents searched; the 2 closest (<=3 cells) move jointly, others one at a time; unsearched snakes default to the head-to-head that kills us.
 - `snake/brain.py` – time budget (`MAX_THINK_MS`=250, `LATENCY_MARGIN_MS`=170 env vars) and move choice.
 - `snake/bots.py`, `simulate.py` – reference bots and local tournament simulator.
 - `tests/` – `python -m unittest discover tests`.
@@ -16,6 +16,8 @@ then 1v1 playoffs (QF/SF single duel, final Bo5).
 ## Running
 - Dev workflow: `PORT=5000 python main.py`.
 - Simulator: `python simulate.py --snakes ours,ours,greedy,greedy --games 40`.
+  Weight variants: `ours:length_lead=150;space=5`; other versions: `--extra-path DIR --snakes ours,pkg:<package>`.
+- `brain.choose_move` never raises: on any error it returns a safe fallback move.
 - Deploy: Reserved VM with gunicorn (no cold starts, which would cause move timeouts).
 
 ## Notes

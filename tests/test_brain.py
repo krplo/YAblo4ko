@@ -78,6 +78,21 @@ class DecisionTest(unittest.TestCase):
         small = snake_json("small", [(7, 5), (8, 5), (9, 5)])
         self.assertIn(best(game(me, [small])), ("right", "up", "down"))
 
+    def test_sees_third_nearby_snake(self):
+        # Two short snakes plus a long one at head-to-head distance; the long
+        # one is listed last, so it is the 3rd nearest. "right" meets it head-on.
+        me = snake_json("me", [(5, 5), (5, 4), (5, 3), (5, 2)])
+        s1 = snake_json("s1", [(3, 5), (2, 5), (1, 5)])
+        s2 = snake_json("s2", [(5, 7), (5, 8), (5, 9)])
+        big = snake_json("big", [(7, 5), (8, 5), (9, 5), (9, 4), (9, 3), (9, 2)])
+        for others in ([s1, s2, big], [big, s1, s2], [s2, big, s1]):
+            self.assertNotEqual(best(game(me, others)), "right")
+
+    def test_returns_safe_fallback_on_broken_request(self):
+        gs = game(snake_json("me", [(0, 5), (1, 5), (2, 5)]), [])
+        gs["you"] = snake_json("ghost", [(0, 5), (1, 5), (2, 5)])  # "you" not on the board
+        self.assertIn(choose_move(gs, budget_ms=50, verbose=False)["move"], ("up", "down"))
+
 
 if __name__ == "__main__":
     unittest.main()

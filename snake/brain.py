@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 import time
+import traceback
 
+from .evaluate import Weights
 from .game import parse
 from .search import Searcher
 
@@ -30,7 +32,43 @@ def teammates_of(game_state: dict) -> frozenset:
     )
 
 
-def choose_move(game_state: dict, budget_ms: int | None = None, verbose: bool = True) -> dict:
+def fallback_move(game_state: dict) -> str:
+    """Last-resort move computed straight from the raw JSON: stay on the board,
+    avoid bodies, prefer squares with more free neighbours."""
+    try:
+        board = game_state["board"]
+        w, h = board["width"], board["height"]
+        head = game_state["you"]["body"][0]
+        occupied = {(p["x"], p["y"]) for s in board.get("snakes", []) for p in s.get("body", [])[:-1]}
+        deltas = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
+
+        def free(x, y):
+            return 0 <= x < w and 0 <= y < h and (x, y) not in occupied
+
+        best, best_score = "up", -1
+        for d, (dx, dy) in deltas.items():
+            x, y = head["x"] + dx, head["y"] + dy
+            if not free(x, y):
+                continue
+            score = sum(free(x + ax, y + ay) for ax, ay in deltas.values())
+            if score > best_score:
+                best, best_score = d, score
+        return best
+    except Exception:
+        return "up"
+
+
+def choose_move(game_state: dict, budget_ms: int | None = None, verbose: bool = True, weights=None) -> dict:
+    try:
+        return _choose_move(game_state, budget_ms, verbose, weights)
+    except Exception:
+        traceback.print_exc()
+        move = fallback_move(game_state)
+        print(f"MOVE turn={game_state.get('turn')} -> {move} (FALLBACK after error)", flush=True)
+        return {"move": move}
+
+
+def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights=None) -> dict:
     started = time.perf_counter()
     if budget_ms is None:
         budget_ms = think_budget_ms(game_state)
@@ -40,6 +78,7 @@ def choose_move(game_state: dict, budget_ms: int | None = None, verbose: bool = 
         me_id,
         deadline=started + budget_ms / 1000.0,
         teammates=teammates_of(game_state),
+        weights=weights or Weights,
     )
     move = searcher.best_move()
     if verbose:

@@ -1,1 +1,2 @@
 - [Battlesnake tournament format](battlesnake-tournament.md) — 2v2 4-snake rounds scored 2/1/0/0, then 1v1 playoffs; teammates unknown in Standard.
+- [Simulator tuning results](tuning-results.md) — tried ideas and self-play outcomes (food-growth assumption hurt); measure 42+ games.

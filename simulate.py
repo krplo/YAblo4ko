@@ -18,6 +18,7 @@ from collections import defaultdict
 
 from snake.bots import greedy_move, random_safe_move
 from snake.brain import choose_move
+from snake.evaluate import Weights
 from snake.game import MAX_HEALTH, Snake, State, step
 
 POINTS = {1: 2, 2: 1}
@@ -28,10 +29,20 @@ CARDINALS = [(1, 5), (5, 1), (5, 9), (9, 5)]
 def make_bot(kind: str, budget_ms: int):
     if kind == "ours":
         return lambda gs: choose_move(gs, budget_ms=budget_ms, verbose=False)
+    if kind.startswith("ours:"):
+        # Weight variant, e.g. ours:space=5;opp_space=2 (see snake/evaluate.py Weights)
+        overrides = {k: float(v) for k, v in (kv.split("=") for kv in kind[5:].split(";"))}
+        weights = type("TunedWeights", (Weights,), overrides)
+        return lambda gs: choose_move(gs, budget_ms=budget_ms, verbose=False, weights=weights)
     if kind == "greedy":
         return greedy_move
     if kind == "random":
         return random_safe_move
+    if kind.startswith("pkg:"):
+        # Another version of our snake, e.g. a saved copy: --extra-path /tmp/v1 --snakes ours,pkg:snake_v1
+        import importlib
+        brain = importlib.import_module(kind[4:] + ".brain")
+        return lambda gs: brain.choose_move(gs, budget_ms=budget_ms, verbose=False)
     raise ValueError(f"unknown bot {kind}")
 
 
@@ -128,14 +139,21 @@ def play_game(args) -> dict:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--snakes", default="ours,ours,greedy,greedy",
-                   help="comma separated bots per slot: ours, greedy, random")
+                   help="comma separated bots per slot: ours, ours:<w>=<v>;..., greedy, random, pkg:<package>")
     p.add_argument("--games", type=int, default=20)
     p.add_argument("--budget-ms", type=int, default=60, help="thinking time for 'ours' per move")
     p.add_argument("--max-turns", type=int, default=600)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--extra-path", default="", help="directory added to sys.path for pkg: bots")
     p.add_argument("--workers", type=int, default=max(1, mp.cpu_count() - 1))
     a = p.parse_args()
 
+    if a.extra_path:
+        import os
+        import sys
+        for extra in reversed(a.extra_path.split(os.pathsep)):
+            sys.path.insert(0, extra)
+        os.environ["PYTHONPATH"] = a.extra_path + os.pathsep + os.environ.get("PYTHONPATH", "")
     kinds = a.snakes.split(",")
     jobs = [(kinds, a.seed + g, a.budget_ms, a.max_turns) for g in range(a.games)]
     started = time.time()
