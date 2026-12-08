@@ -9,7 +9,7 @@ then 1v1 playoffs (QF/SF single duel, final Bo5).
 - `snake/game.py` – board model + exact Standard rules (`step`), shared by search and simulator.
 - `snake/evaluate.py` – position evaluation (Voronoi space, traps, tail reachability, length, food, head-to-head).
 - `snake/search.py` – iterative-deepening paranoid alpha-beta (nearest 2 opponents adversarial, others simple policy).
-- `snake/brain.py` – time budget (`MAX_THINK_MS`=330, `LATENCY_MARGIN_MS`=170 env vars) and move choice.
+- `snake/brain.py` – time budget (`MAX_THINK_MS`=250, `LATENCY_MARGIN_MS`=170 env vars) and move choice.
 - `snake/bots.py`, `simulate.py` – reference bots and local tournament simulator.
 - `tests/` – `python -m unittest discover tests`.
 

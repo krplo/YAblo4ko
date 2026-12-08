@@ -9,7 +9,7 @@ from .search import Searcher
 
 # Network round trip + Flask overhead we keep in reserve (milliseconds).
 LATENCY_MARGIN_MS = int(os.environ.get("LATENCY_MARGIN_MS", "170"))
-MAX_THINK_MS = int(os.environ.get("MAX_THINK_MS", "330"))
+MAX_THINK_MS = int(os.environ.get("MAX_THINK_MS", "250"))
 MIN_THINK_MS = 40
 
 
