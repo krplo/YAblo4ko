@@ -33,6 +33,7 @@ outputType = "webview"
 [deployment]
 deploymentTarget = "vm"
 run = ["gunicorn", "--bind=0.0.0.0:5000", "--workers=3", "--threads=2", "--worker-class=gthread", "--timeout=30", "wsgi:app"]
+ignorePorts = false
 
 [[ports]]
 localPort = 5000
