@@ -1,6 +1,7 @@
 """Battlesnake HTTP handlers. The decision logic lives in the `snake` package."""
 import typing
 
+from snake import timing
 from snake.brain import choose_move
 
 
@@ -21,6 +22,7 @@ def start(game_state: typing.Dict):
 
 
 def end(game_state: typing.Dict):
+    timing.forget(game_state)
     alive = [s["name"] for s in game_state["board"]["snakes"]]
     print(f"GAME OVER {game_state['game']['id']} turn={game_state['turn']} alive={alive}\n", flush=True)
 

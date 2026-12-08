@@ -8,3 +8,7 @@ Team cup = most team points; tie broken by team of the individual champion.
 
 **Why:** survival order (placement) matters more than kills in 4-player games; duel strength decides playoffs.
 **How to apply:** tune evaluation for outlasting others in 4-player and winning 1v1; teammates are not identifiable in plain Standard unless `squad` is set.
+
+## Hosting latency (measured 2026-12-09)
+- Replit deployment adds ~110 ms baseline with frequent +200–250 ms spikes (seen even on GET /), so fixed 250 ms think time risked 500 ms timeouts.
+- **Why:** network/proxy jitter, not our compute. **How to apply:** keep the adaptive budget driven by `you.latency`; the arena "Engine region" must match the Replit publishing geography.

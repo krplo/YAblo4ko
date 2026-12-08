@@ -1,7 +1,6 @@
 """Entry point for move decisions: turns an API request into a move."""
 from __future__ import annotations
 
-import os
 import time
 import traceback
 
@@ -9,15 +8,7 @@ from .evaluate import Weights
 from .game import parse
 from .search import Searcher
 
-# Network round trip + Flask overhead we keep in reserve (milliseconds).
-LATENCY_MARGIN_MS = int(os.environ.get("LATENCY_MARGIN_MS", "170"))
-MAX_THINK_MS = int(os.environ.get("MAX_THINK_MS", "250"))
-MIN_THINK_MS = 40
-
-
-def think_budget_ms(game_state: dict) -> int:
-    timeout = int(game_state.get("game", {}).get("timeout", 500) or 500)
-    return max(MIN_THINK_MS, min(MAX_THINK_MS, timeout - LATENCY_MARGIN_MS))
+from . import timing
 
 
 def teammates_of(game_state: dict) -> frozenset:
@@ -70,8 +61,10 @@ def choose_move(game_state: dict, budget_ms: int | None = None, verbose: bool = 
 
 def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights=None) -> dict:
     started = time.perf_counter()
-    if budget_ms is None:
-        budget_ms = think_budget_ms(game_state)
+    adaptive = budget_ms is None
+    net = {}
+    if adaptive:
+        budget_ms, net = timing.plan_budget(game_state)
     state, me_id = parse(game_state)
     searcher = Searcher(
         state,
@@ -81,12 +74,15 @@ def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights
         weights=weights or Weights,
     )
     move = searcher.best_move()
+    elapsed = (time.perf_counter() - started) * 1000
+    if adaptive:
+        timing.record_compute(game_state, elapsed)
     if verbose:
-        elapsed = (time.perf_counter() - started) * 1000
         scores = ", ".join(f"{m}={v:.0f}" for m, v in searcher.root_scores.items())
         print(
             f"MOVE turn={game_state.get('turn')} -> {move} | depth={searcher.depth_reached} "
-            f"nodes={searcher.nodes} {elapsed:.0f}ms | {scores}",
+            f"nodes={searcher.nodes} {elapsed:.0f}ms/{budget_ms} "
+            f"lat={net.get('latency')} net={net.get('overhead')}/{net.get('overhead_hi')} | {scores}",
             flush=True,
         )
     return {"move": move}

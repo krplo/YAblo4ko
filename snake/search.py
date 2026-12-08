@@ -60,7 +60,7 @@ class Searcher:
     # ------------------------------------------------------------------ helpers
     def _check_time(self):
         self.nodes += 1
-        if (self.nodes & 63) == 0 and time.perf_counter() > self.deadline:
+        if (self.nodes & 15) == 0 and time.perf_counter() > self.deadline:
             raise Timeout()
 
     def _moves(self, state: State, snake, blocked) -> list:

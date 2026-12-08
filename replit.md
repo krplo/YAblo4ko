@@ -9,7 +9,7 @@ then 1v1 playoffs (QF/SF single duel, final Bo5).
 - `snake/game.py` – board model + exact Standard rules (`step`), shared by search and simulator.
 - `snake/evaluate.py` – position evaluation (bitboard Voronoi space with stalling, traps, tail reachability, length, food, head-to-head, duel weights).
 - `snake/search.py` – iterative-deepening alpha-beta. Up to 3 nearest opponents searched; the 2 closest (<=3 cells) move jointly, others one at a time; unsearched snakes default to the head-to-head that kills us.
-- `snake/brain.py` – time budget (`MAX_THINK_MS`=250, `LATENCY_MARGIN_MS`=170 env vars) and move choice.
+- `snake/brain.py` – move choice; `snake/timing.py` – adaptive think budget from the engine-reported `you.latency` (target total `TARGET_LATENCY_MS`=380, `MAX_THINK_MS`=260, `SAFETY_MS`=70; history shared between gunicorn workers via temp files).
 - `snake/bots.py`, `simulate.py` – reference bots and local tournament simulator.
 - `tests/` – `python -m unittest discover tests`.
 
