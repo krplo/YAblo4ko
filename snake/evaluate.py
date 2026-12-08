@@ -29,7 +29,9 @@ class Weights:
     teammate_alive = 800.0
     length_lead = 90.0
     length_lead_cap = 3
-    length_behind_cap = 5
+    # Was 5: once 6+ behind, growing earned nothing and the snake ignored food
+    # while the opponent grew to twice its length (arena duel loss).
+    length_behind_cap = 20
     food_hungry = 9.0
     food_normal = 3.0
     starving = 5000.0
