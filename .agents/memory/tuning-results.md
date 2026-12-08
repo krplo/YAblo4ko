@@ -8,3 +8,4 @@ description: What was tried in the Battlesnake evaluation/search and how it scor
 
 **Why:** self-play differences under ~10% need 100+ games to be real; don't trust 28-game runs.
 **How to apply:** compare new ideas with `simulate.py` vs a saved copy (`pkg:`), 42+ games, both duel and 4-player.
+- 4-player vs saved base (126-140 games each, Dec 2026): unsearched snakes playing a plain safe move instead of the lethal head-to-head default gained ~+0.08 pts/game (kept). Early-growth push (grow to 8) was ±noise in self-play but kept because strong arena snakes out-eat us. Center pull (center=3) lost slightly; rejected. Adding a pull to the nearest food even outside our Voronoi area (contested_food=0.5) gave the best result: 0.89 vs 0.61 over 70 games.

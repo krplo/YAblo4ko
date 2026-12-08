@@ -40,6 +40,16 @@ class Weights:
     # Duel (1v1): space difference matters as much as own space; trap harder.
     duel_opp_space = 4.0
     duel_opp_trapped = 700.0
+    # Multi-snake games (3+): grow early, keep away from corners/edges.
+    grow_target = 8
+    food_grow = 8.0
+    size = 40.0
+    contested_food = 0.5
+    center = 0.0  # tried 3.0: no gain in self-play
+    # Search: unsearched snakes default to the head-to-head that kills us (1)
+    # or to a plain safe move (0); adversaries farther than this are not searched.
+    default_kill = 0
+    adversary_radius = 8
 
 
 _MASKS: dict = {}
@@ -233,5 +243,21 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
         elif max_opp_len and my_len - max_opp_len < 2:
             score -= food_dist * w.food_normal
     score += health * w.health if health < w.hungry_threshold else w.hungry_threshold * w.health
+
+    # --- multi-snake: grow early and hold the middle -----------------------------
+    if not duel and len(snakes) > 2:
+        short = w.grow_target - my_len
+        if short > 0:
+            score -= short * w.size
+            if food_dist is not None:
+                score -= food_dist * w.food_grow
+            elif state.food:
+                # No food in our own area: still drift towards the nearest one
+                # instead of idling in a corner.
+                near = min(abs(f % width - hx) + abs(f // width - hy) for f in state.food)
+                score -= near * w.food_grow * w.contested_food
+        if w.center:
+            cx, cy = (width - 1) / 2, (state.height - 1) / 2
+            score -= (abs(hx - cx) + abs(hy - cy)) * w.center
 
     return score

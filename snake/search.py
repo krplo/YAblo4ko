@@ -30,7 +30,7 @@ class Searcher:
         deadline: float,
         teammates: frozenset = frozenset(),
         max_adversaries: int = 3,
-        adversary_radius: int = 8,
+        adversary_radius: int | None = None,
         max_depth: int = 30,
         weights=Weights,
     ):
@@ -43,6 +43,9 @@ class Searcher:
         self.nodes = 0
         self.depth_reached = 0
         self.root_scores: dict = {}
+        if adversary_radius is None:
+            adversary_radius = int(getattr(weights, "adversary_radius", 8))
+        self.default_kill = bool(getattr(weights, "default_kill", 1))
 
         me = state.get(me_id)
         others = [s for s in state.snakes if s.id != me_id]
@@ -73,7 +76,7 @@ class Searcher:
     def _background_move(self, state: State, snake, blocked, my_target: int, my_len: int) -> str:
         nbrs = neighbor_table(state.width, state.height)
         # Worst case for us: a longer/equal snake next to our target square takes it.
-        if snake.length >= my_len:
+        if self.default_kill and snake.length >= my_len:
             for d, c in nbrs[snake.head]:
                 if c == my_target:
                     return d
