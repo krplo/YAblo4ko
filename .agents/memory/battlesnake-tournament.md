@@ -11,4 +11,4 @@ Team cup = most team points; tie broken by team of the individual champion.
 
 ## Hosting latency (measured 2026-12-09)
 - Replit deployment adds ~110 ms baseline with frequent +200–250 ms spikes (seen even on GET /), so fixed 250 ms think time risked 500 ms timeouts.
-- **Why:** network/proxy jitter, not our compute. **How to apply:** keep the adaptive budget driven by `you.latency`; the arena "Engine region" must match the Replit publishing geography.
+- **Why:** network/proxy jitter, not our compute. **How to apply:** keep the adaptive budget driven by `you.latency`; the arena "Engine region" must match the Replit publishing geography (user confirmed 2026-12-09 that a wrong region caused the unstable speed).
