@@ -18,12 +18,14 @@ import json
 import os
 import tempfile
 
-TARGET_LATENCY_MS = int(os.environ.get("TARGET_LATENCY_MS", "380"))
-SAFETY_MS = int(os.environ.get("SAFETY_MS", "70"))
-MAX_THINK_MS = int(os.environ.get("MAX_THINK_MS", "260"))
+TARGET_LATENCY_MS = int(os.environ.get("TARGET_LATENCY_MS", "330"))
+SAFETY_MS = int(os.environ.get("SAFETY_MS", "80"))
+MAX_THINK_MS = int(os.environ.get("MAX_THINK_MS", "210"))
 MIN_THINK_MS = int(os.environ.get("MIN_THINK_MS", "30"))
 DEFAULT_OVERHEAD_MS = int(os.environ.get("DEFAULT_OVERHEAD_MS", "200"))
-HISTORY = 8
+HISTORY = 10
+# Overhead assumed after a timed-out move (keeps thinking short for a while).
+TIMEOUT_OVERHEAD_MS = int(os.environ.get("TIMEOUT_OVERHEAD_MS", "300"))
 
 _DIR = os.path.join(tempfile.gettempdir(), "battlesnake-timing")
 
@@ -79,8 +81,8 @@ def plan_budget(game_state: dict) -> tuple[int, dict]:
     turn = game_state.get("turn", 0)
     if last_compute is not None and data.get("last_turn") == turn - 1 and latency is not None:
         if latency <= 0 or latency >= timeout:
-            # Timed out (or unknown) last turn: assume the worst.
-            samples.append(timeout)
+            # Timed out last turn: the real overhead is unknown but large.
+            samples.append(TIMEOUT_OVERHEAD_MS)
         else:
             samples.append(max(0, latency - last_compute))
         samples = samples[-HISTORY:]
@@ -89,9 +91,9 @@ def plan_budget(game_state: dict) -> tuple[int, dict]:
     if samples:
         ordered = sorted(samples)
         typical = ordered[len(ordered) // 2]
-        # Second-largest recent sample: reacts to spikes without one outlier
-        # crushing the budget for many turns.
-        high = ordered[-2] if len(ordered) >= 3 else ordered[-1]
+        # Largest recent sample: a timed-out move lets the engine move us
+        # straight ahead, which is often fatal, so plan for the worst spike.
+        high = ordered[-1]
     else:
         typical = high = DEFAULT_OVERHEAD_MS
 

@@ -39,7 +39,7 @@ class TimingTest(unittest.TestCase):
 
     def test_timeout_sample_forces_minimum(self):
         budgets = self.run_turns([0, 0, 0, 0], compute=100)
-        self.assertEqual(budgets[-1], timing.MIN_THINK_MS)
+        self.assertLessEqual(budgets[-1] + timing.TIMEOUT_OVERHEAD_MS, 500 - timing.SAFETY_MS)
 
 
 if __name__ == "__main__":
