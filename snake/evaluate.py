@@ -57,7 +57,9 @@ class Weights:
     # leaf health reward, "unsearched snakes take the head-to-head that kills us".
     # Adversaries farther than this are not searched (they play a safe default move).
     adversary_radius = 8
-    max_adversaries = 3  # nearest opponents searched as the minimizing player
+    # 2 vs 3: equal in 1-vs-3 underdog (0.62 both), 2v2 119-97 over 72 games;
+    # gains ~1 ply of depth, which saw an edge trap that depth 5 missed on the arena.
+    max_adversaries = 2  # nearest opponents searched as the minimizing player
     # Unsearched snakes step onto adjacent food when their health is below this.
     bg_food_health = 40  # 101 (always eat) was neutral
     # 3+ snakes: flat reward per body segment up to grow_abs_cap (eating always pays,
@@ -65,6 +67,13 @@ class Weights:
     # 30: +0.17 pts/game, 60: +0.21, 100: +0.04 (4-player self-play, 144 games each).
     grow_abs = 60.0
     grow_abs_cap = 20
+    # 3+ snakes: reward per step of each opponent's distance to its nearest
+    # (uncontested) food, capped; makes the snake cut opponents off from food.
+    # 1-vs-3 stronger copies: 3 -> 0.68, 6 -> 0.76, 10 -> 0.57 vs 0.62 without;
+    # 2v2 vs the version without: 110-106. Doubling food weights for the first
+    # 25 turns ("early aggression") gave nothing (0.67; with food_deny 6: 0.65).
+    food_deny = 6.0
+    food_deny_cap = 10
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
@@ -143,7 +152,7 @@ def territory(state: State, mk: int):
     frontier = owned[:]
     counts = [1] * len(snakes)
     visited = heads
-    my_food = None
+    food_at = [None] * len(snakes)  # distance at which each snake first reaches food in its area
     d = 0
     while True:
         d += 1
@@ -188,11 +197,11 @@ def territory(state: State, mk: int):
             if g:
                 owned[k] |= g
                 counts[k] += g.bit_count()
-        if my_food is None and new[mk] & food_mask:
-            my_food = d
+            if g & food_mask and food_at[k] is None:
+                food_at[k] = d
         if not any_new and d >= last_release:
             break
-    return counts, owned, my_food
+    return counts, owned, food_at
 
 
 def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float:
@@ -205,7 +214,8 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     me = snakes[mk]
     my_len = len(me.body)
 
-    counts, owned, food_dist = territory(state, mk)
+    counts, owned, food_at = territory(state, mk)
+    food_dist = food_at[mk]
     score = 0.0
 
     # --- space -------------------------------------------------------------
@@ -238,6 +248,11 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
             score += opp_trapped_w * min(1.0, (olen - counts[k]) / max(1, olen))
         if olen > max_opp_len:
             max_opp_len = olen
+        if w.food_deny and not duel and len(snakes) > 2:
+            # Keep opponents far from food: reward their distance to the nearest
+            # food they reach first (no such food counts as the cap).
+            fa = food_at[k]
+            score += w.food_deny * (w.food_deny_cap if fa is None else min(fa, w.food_deny_cap))
         oh = s.body[0]
         manhattan = abs(oh % width - hx) + abs(oh // width - hy)
         if manhattan == 2:

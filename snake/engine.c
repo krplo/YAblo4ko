@@ -32,7 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP,
     W_COUNT
 };
 
@@ -206,7 +206,7 @@ static void step(const State *st, const int *moves /* by slot */, State *out) {
 }
 
 /* -------------------------------------------------------------- evaluation */
-static void territory(const State *st, int mk, int *counts, u128 *owned, int *my_food) {
+static void territory(const State *st, int *counts, u128 *owned, int *food_at) {
     int n = st->n;
     u128 release[MAXB + 2];
     int last_release = 0;
@@ -249,7 +249,7 @@ static void territory(const State *st, int mk, int *counts, u128 *owned, int *my
         counts[k] = 1;
     }
     u128 visited = heads;
-    *my_food = -1;
+    for (int k = 0; k < n; k++) food_at[k] = -1;
     int d = 0;
     for (;;) {
         d++;
@@ -284,8 +284,8 @@ static void territory(const State *st, int mk, int *counts, u128 *owned, int *my
             u128 g = nw[k];
             frontier[k] = g;
             if (g) { owned[k] |= g; counts[k] += popcnt(g); }
+            if (food_at[k] < 0 && (g & food_mask)) food_at[k] = d;
         }
-        if (*my_food < 0 && (nw[mk] & food_mask)) *my_food = d;
         if (!any_new && d >= last_release) break;
     }
 }
@@ -297,8 +297,9 @@ static double evaluate(const State *st, int mk) {
     int my_len = me->len;
     int counts[MAXS];
     u128 owned[MAXS];
-    int food_dist;
-    territory(st, mk, counts, owned, &food_dist);
+    int food_at[MAXS];
+    territory(st, counts, owned, food_at);
+    int food_dist = food_at[mk];
     double score = 0.0;
 
     int my_space = counts[mk];
@@ -325,6 +326,11 @@ static double evaluate(const State *st, int mk) {
             score += opp_trapped_w * (r < 1.0 ? r : 1.0);
         }
         if (olen > max_opp_len) max_opp_len = olen;
+        if (w[W_FOOD_DENY] != 0.0 && !duel && n > 2) {
+            double fa = food_at[k] < 0 ? w[W_FOOD_DENY_CAP]
+                      : (food_at[k] < w[W_FOOD_DENY_CAP] ? food_at[k] : w[W_FOOD_DENY_CAP]);
+            score += w[W_FOOD_DENY] * fa;
+        }
         int oh = s->body[0];
         int man = abs(oh % W - hx) + abs(oh / W - hy);
         if (man == 2) {
