@@ -29,9 +29,11 @@ class Weights:
     teammate_alive = 800.0
     length_lead = 90.0
     length_lead_cap = 3
-    # Was 5: once 6+ behind, growing earned nothing and the snake ignored food
-    # while the opponent grew to twice its length (arena duel loss).
-    length_behind_cap = 20
+    # 3+ snakes: 5 (20 lost ~0.1-0.2 pts/game in 4-player self-play).
+    length_behind_cap = 5
+    # Duel: with a cap of 5 the snake stopped eating once 6+ behind while the
+    # opponent grew to twice its length (arena loss); 20 won 56% of duels.
+    duel_length_behind_cap = 20
     food_hungry = 9.0
     food_normal = 3.0
     starving = 5000.0
@@ -51,6 +53,7 @@ class Weights:
     size = 40.0
     contested_food = 0.5
     center = 0.0  # tried 3.0: no gain in self-play
+    multi_edge = 0.0  # head-on-edge penalty in 3+ snake games; 40 was neutral
     # Search: unsearched snakes default to the head-to-head that kills us (1)
     # or to a plain safe move (0); adversaries farther than this are not searched.
     default_kill = 0
@@ -250,7 +253,8 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
 
     # --- length --------------------------------------------------------------
     lead = my_len - max_opp_len if max_opp_len else w.length_lead_cap
-    lead = max(-w.length_behind_cap, min(w.length_lead_cap, lead))
+    behind_cap = w.duel_length_behind_cap if duel else w.length_behind_cap
+    lead = max(-behind_cap, min(w.length_lead_cap, lead))
     score += lead * w.length_lead
 
     # --- food / health ---------------------------------------------------------
@@ -280,6 +284,8 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
                 # instead of idling in a corner.
                 near = min(abs(f % width - hx) + abs(f // width - hy) for f in state.food)
                 score -= near * w.food_grow * w.contested_food
+        if w.multi_edge and (hx == 0 or hy == 0 or hx == width - 1 or hy == state.height - 1):
+            score -= w.multi_edge
         if w.center:
             cx, cy = (width - 1) / 2, (state.height - 1) / 2
             score -= (abs(hx - cx) + abs(hy - cy)) * w.center
