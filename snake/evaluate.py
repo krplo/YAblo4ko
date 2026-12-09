@@ -13,7 +13,7 @@ Main ideas (from the strategy research):
 """
 from __future__ import annotations
 
-from .game import State
+from .game import State, neighbor_table
 
 WIN = 10_000_000
 LOSS = -10_000_000
@@ -80,7 +80,10 @@ class Weights:
     # step onto (the head-to-head would kill both). Arena: Tensor stepped next to
     # equal heads 19% of the time, we 1%, so we gave up every equally-near food.
     # On for an arena trial (Dec 2026); not validated in self-play.
-    no_trade = 1
+    no_trade = 0
+    # Reward per missing exit (below 3) of each opponent's head: neighbours it
+    # reaches first. Pushes the search to hold opponents with 1-2 ways out.
+    squeeze = 0.0  # arena trial: led into traps, turned off
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
@@ -261,6 +264,16 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
             fa = food_at[k]
             score += w.food_deny * (w.food_deny_cap if fa is None else min(fa, w.food_deny_cap))
         oh = s.body[0]
+        if w.squeeze:
+            # Exits: neighbours of its head it reaches before anyone else.
+            # 1-2 exits left: reward holding it there (it is close to trapped).
+            own = owned[k]
+            exits = 0
+            for _, c in neighbor_table(width, state.height)[oh]:
+                if own >> c & 1:
+                    exits += 1
+            if exits < 3:
+                score += w.squeeze * (3 - exits)
         manhattan = abs(oh % width - hx) + abs(oh // width - hy)
         if manhattan == 2:
             if olen >= my_len:

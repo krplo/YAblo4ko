@@ -32,7 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE, W_SQUEEZE,
     W_COUNT
 };
 
@@ -332,6 +332,12 @@ static double evaluate(const State *st, int mk) {
             score += w[W_FOOD_DENY] * fa;
         }
         int oh = s->body[0];
+        if (w[W_SQUEEZE] != 0.0) {
+            int exits = 0;
+            for (int i = 0; i < NB_CNT[oh]; i++)
+                if ((owned[k] >> NB_CELL[oh][i]) & 1) exits++;
+            if (exits < 3) score += w[W_SQUEEZE] * (3 - exits);
+        }
         int man = abs(oh % W - hx) + abs(oh / W - hy);
         if (man == 2) {
             if (olen >= my_len) score -= w[W_H2H_DANGER];
