@@ -30,10 +30,9 @@ enum {
     W_TEAMMATE_ALIVE, W_LENGTH_LEAD, W_LENGTH_LEAD_CAP, W_LENGTH_BEHIND_CAP,
     W_DUEL_LENGTH_BEHIND_CAP, W_FOOD_HUNGRY, W_FOOD_NORMAL, W_STARVING, W_HEALTH,
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
-    W_DUEL_EDGE, W_DUEL_CENTER, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
-    W_CONTESTED_FOOD, W_CENTER, W_MULTI_EDGE, W_DEFAULT_KILL, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_MULTI_HEALTH,
-    W_FOOD_DIST_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY,
+    W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
+    W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY,
     W_COUNT
 };
 
@@ -68,7 +67,6 @@ static int ME;               /* root id of our snake */
 static unsigned TEAM;        /* bitmask of teammate root ids */
 static int ROOT_OPP_COUNT;
 static unsigned ADV;         /* bitmask of adversary root ids */
-static int DEFAULT_KILL;
 static long NODES;
 static double DEADLINE;
 static int TIMED_OUT;
@@ -335,18 +333,13 @@ static double evaluate(const State *st, int mk) {
         }
     }
 
-    double cx = (W - 1) / 2.0, cy = (H - 1) / 2.0;
-    if (duel && (w[W_DUEL_EDGE] != 0.0 || w[W_DUEL_CENTER] != 0.0)) {
-        int on_edge = hx == 0 || hy == 0 || hx == W - 1 || hy == H - 1;
-        if (on_edge) score -= w[W_DUEL_EDGE];
-        if (w[W_DUEL_CENTER] != 0.0) score -= (fabs(hx - cx) + fabs(hy - cy)) * w[W_DUEL_CENTER];
+    if (duel && w[W_DUEL_EDGE] != 0.0) {
+        if (hx == 0 || hy == 0 || hx == W - 1 || hy == H - 1) score -= w[W_DUEL_EDGE];
         for (int k = 0; k < n; k++) {
             if (k == mk) continue;
             int ox = st->s[k].body[0] % W, oy = st->s[k].body[0] / W;
             if (ox == 0 || oy == 0 || ox == W - 1 || oy == H - 1)
                 score += w[W_DUEL_EDGE] * w[W_DUEL_EDGE_OPP];
-            if (w[W_DUEL_CENTER] != 0.0)
-                score += (fabs(ox - cx) + fabs(oy - cy)) * w[W_DUEL_CENTER] * w[W_DUEL_EDGE_OPP];
         }
     }
 
@@ -362,20 +355,17 @@ static double evaluate(const State *st, int mk) {
     } else {
         if (food_dist > health) score -= w[W_STARVING];
         if (health < w[W_HUNGRY_THRESHOLD]) score -= food_dist * w[W_FOOD_HUNGRY];
-        else if (max_opp_len && my_len - max_opp_len < 2)
-            score -= (food_dist < w[W_FOOD_DIST_CAP] ? food_dist : w[W_FOOD_DIST_CAP]) * w[W_FOOD_NORMAL];
+        else if (max_opp_len && my_len - max_opp_len < 2) score -= food_dist * w[W_FOOD_NORMAL];
     }
     score += health < w[W_HUNGRY_THRESHOLD] ? health * w[W_HEALTH] : w[W_HUNGRY_THRESHOLD] * w[W_HEALTH];
 
     if (!duel && n > 2) {
         if (w[W_GROW_ABS] != 0.0)
             score += (my_len < w[W_GROW_ABS_CAP] ? my_len : w[W_GROW_ABS_CAP]) * w[W_GROW_ABS];
-        score += health * w[W_MULTI_HEALTH];
         double short_ = w[W_GROW_TARGET] - my_len;
         if (short_ > 0) {
             score -= short_ * w[W_SIZE];
-            if (food_dist >= 0)
-                score -= (food_dist < w[W_FOOD_DIST_CAP] ? food_dist : w[W_FOOD_DIST_CAP]) * w[W_FOOD_GROW];
+            if (food_dist >= 0) score -= food_dist * w[W_FOOD_GROW];
             else if (st->food) {
                 int near = 1 << 30;
                 for (int c = 0; c < N; c++)
@@ -383,12 +373,9 @@ static double evaluate(const State *st, int mk) {
                         int dd = abs(c % W - hx) + abs(c / W - hy);
                         if (dd < near) near = dd;
                     }
-                score -= (near < w[W_FOOD_DIST_CAP] ? near : w[W_FOOD_DIST_CAP]) * w[W_FOOD_GROW] * w[W_CONTESTED_FOOD];
+                score -= near * w[W_FOOD_GROW] * w[W_CONTESTED_FOOD];
             }
         }
-        if (w[W_MULTI_EDGE] != 0.0 && (hx == 0 || hy == 0 || hx == W - 1 || hy == H - 1))
-            score -= w[W_MULTI_EDGE];
-        if (w[W_CENTER] != 0.0) score -= (fabs(hx - cx) + fabs(hy - cy)) * w[W_CENTER];
     }
     return score;
 }
@@ -414,13 +401,8 @@ static int moves_of(const State *st, int k, u128 blocked, int *dirs) {
     return m;
 }
 
-static int background_move(const State *st, int k, u128 blocked, int my_target, int my_len) {
+static int background_move(const State *st, int k, u128 blocked) {
     const Snake *s = &st->s[k];
-    int h = s->body[0];
-    if (DEFAULT_KILL && s->len >= my_len) {
-        for (int i = 0; i < NB_CNT[h]; i++)
-            if (NB_CELL[h][i] == my_target) return NB_DIR[h][i];
-    }
     int dirs[4], cells[4];
     int m = safe_moves(st, k, blocked, dirs, cells);
     int best = -1, best_free = -1;
@@ -490,13 +472,12 @@ static void reply_sets(const State *st, u128 blocked, int mk, int my_move, Reply
     int my_target = -1;
     for (int i = 0; i < NB_CNT[h]; i++)
         if (NB_DIR[h][i] == my_move) my_target = NB_CELL[h][i];
-    int my_len = me->len;
     int defaults[MAXS];
     int sk[MAXS], sdist[MAXS], sn = 0;
     int sopts[MAXS][4], scnt[MAXS];
     for (int k = 0; k < st->n; k++) {
         if (k == mk) { defaults[k] = my_move; continue; }
-        defaults[k] = background_move(st, k, blocked, my_target, my_len);
+        defaults[k] = background_move(st, k, blocked);
         if ((ADV >> st->s[k].id) & 1) {
             int dirs[4];
             int m = moves_of(st, k, blocked, dirs);
@@ -642,7 +623,6 @@ int choose(int w, int h, int n, const int *ids, const int *lens, const int *bodi
     NODES = 0;
     setup_board(w, h);
     memcpy(WT, weights, sizeof(double) * W_COUNT);
-    DEFAULT_KILL = WT[W_DEFAULT_KILL] != 0.0;
     ME = me_id;
     TEAM = team_mask;
     if (!HT) {

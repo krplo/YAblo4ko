@@ -47,19 +47,17 @@ class Weights:
     duel_opp_space = 4.0
     duel_opp_trapped = 700.0
     duel_edge = 40.0  # 30-60 won 56-59% of duels vs 0; 150 lost (42%)
-    duel_center = 0.0
-    duel_edge_opp = 0.5  # share of the edge/center term credited for pushing the opponent out
+    duel_edge_opp = 0.5  # share of the edge term credited for pushing the opponent onto it
     # Multi-snake games (3+): grow early, keep away from corners/edges.
     grow_target = 8
     food_grow = 8.0
     size = 40.0
     contested_food = 1.5
-    center = 0.0  # tried 3.0: no gain in self-play
-    multi_edge = 0.0  # head-on-edge penalty in 3+ snake games; 40 was neutral
-    # Search: unsearched snakes default to the head-to-head that kills us (1)
-    # or to a plain safe move (0); adversaries farther than this are not searched.
-    default_kill = 0
+    # Removed after testing (no gain): center pull 3, edge penalty 40 in 3+ games,
+    # leaf health reward, "unsearched snakes take the head-to-head that kills us".
+    # Adversaries farther than this are not searched (they play a safe default move).
     adversary_radius = 8
+    max_adversaries = 3  # nearest opponents searched as the minimizing player
     # Unsearched snakes step onto adjacent food when their health is below this.
     bg_food_health = 40  # 101 (always eat) was neutral
     # 3+ snakes: flat reward per body segment up to grow_abs_cap (eating always pays,
@@ -67,13 +65,6 @@ class Weights:
     # 30: +0.17 pts/game, 60: +0.21, 100: +0.04 (4-player self-play, 144 games each).
     grow_abs = 60.0
     grow_abs_cap = 20
-    # 3+ snakes: reward per health point at the leaf. 0: it rewarded eating *late*
-    # (higher leaf health), so the snake circled food; eat_now does this right.
-    multi_health = 0.0
-    # Cap on the food distance used by the non-hungry food terms. Without it,
-    # eating makes the "distance to nearest food" jump to the next (far) food,
-    # so the search kept food next to its head and circled it instead of eating.
-    food_dist_cap = 99
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
@@ -258,21 +249,15 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     # --- duel: stay off the walls ------------------------------------------------
     # A longer opponent running parallel one row inside seals a snake against
     # the wall; the cut-off is deeper than our search sees (arena losses).
-    if duel and (w.duel_edge or w.duel_center):
+    if duel and w.duel_edge:
         hgt = state.height
-        on_edge = hx == 0 or hy == 0 or hx == width - 1 or hy == hgt - 1
-        if on_edge:
+        if hx == 0 or hy == 0 or hx == width - 1 or hy == hgt - 1:
             score -= w.duel_edge
-        if w.duel_center:
-            cx, cy = (width - 1) / 2, (hgt - 1) / 2
-            score -= (abs(hx - cx) + abs(hy - cy)) * w.duel_center
         for k, s in enumerate(snakes):
             if k != mk:
                 ox, oy = s.body[0] % width, s.body[0] // width
                 if ox == 0 or oy == 0 or ox == width - 1 or oy == hgt - 1:
                     score += w.duel_edge * w.duel_edge_opp
-                if w.duel_center:
-                    score += (abs(ox - cx) + abs(oy - cy)) * w.duel_center * w.duel_edge_opp
 
     # --- length --------------------------------------------------------------
     lead = my_len - max_opp_len if max_opp_len else w.length_lead_cap
@@ -292,28 +277,22 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
         if hungry:
             score -= food_dist * w.food_hungry
         elif max_opp_len and my_len - max_opp_len < 2:
-            score -= min(food_dist, w.food_dist_cap) * w.food_normal
+            score -= food_dist * w.food_normal
     score += health * w.health if health < w.hungry_threshold else w.hungry_threshold * w.health
 
-    # --- multi-snake: grow early and hold the middle -----------------------------
+    # --- multi-snake: grow early -----------------------------------------------
     if not duel and len(snakes) > 2:
         if w.grow_abs:
             score += min(my_len, w.grow_abs_cap) * w.grow_abs
-        score += health * w.multi_health
         short = w.grow_target - my_len
         if short > 0:
             score -= short * w.size
             if food_dist is not None:
-                score -= min(food_dist, w.food_dist_cap) * w.food_grow
+                score -= food_dist * w.food_grow
             elif state.food:
                 # No food in our own area: still drift towards the nearest one
                 # instead of idling in a corner.
                 near = min(abs(f % width - hx) + abs(f // width - hy) for f in state.food)
-                score -= min(near, w.food_dist_cap) * w.food_grow * w.contested_food
-        if w.multi_edge and (hx == 0 or hy == 0 or hx == width - 1 or hy == state.height - 1):
-            score -= w.multi_edge
-        if w.center:
-            cx, cy = (width - 1) / 2, (state.height - 1) / 2
-            score -= (abs(hx - cx) + abs(hy - cy)) * w.center
+                score -= near * w.food_grow * w.contested_food
 
     return score

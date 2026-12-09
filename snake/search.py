@@ -45,7 +45,6 @@ class Searcher:
         self.root_scores: dict = {}
         if adversary_radius is None:
             adversary_radius = int(getattr(weights, "adversary_radius", 8))
-        self.default_kill = bool(getattr(weights, "default_kill", 1))
         self.bg_food_health = getattr(weights, "bg_food_health", 40)
         self.joint_radius = getattr(weights, "joint_radius", 3)
         self.eat_now = getattr(weights, "eat_now", 0.0)
@@ -77,13 +76,9 @@ class Searcher:
             moves = [nbrs[0][0]] if nbrs else [DIRECTIONS[0]]
         return moves
 
-    def _background_move(self, state: State, snake, blocked, my_target: int, my_len: int) -> str:
+    def _background_move(self, state: State, snake, blocked) -> str:
+        """Safe move into the most open square (adjacent food when low on health)."""
         nbrs = neighbor_table(state.width, state.height)
-        # Worst case for us: a longer/equal snake next to our target square takes it.
-        if self.default_kill and snake.length >= my_len:
-            for d, c in nbrs[snake.head]:
-                if c == my_target:
-                    return d
         best, best_free = None, -1
         for d, c in safe_moves(state, snake, blocked):
             free = sum(1 for _, nc in nbrs[c] if nc not in blocked)
@@ -143,8 +138,8 @@ class Searcher:
     def _reply_sets(self, state: State, blocked, my_move: str):
         """Yield dicts of opponent moves the minimizing player considers.
 
-        * Every snake not explicitly searched plays a default reply which, if
-          possible, is the head-to-head that kills us.
+        * Every snake not explicitly searched plays a default reply: a safe
+          move into the most open square.
         * With 2+ adversaries close to us (distance <= 3) the two closest move
           jointly (they can pinch us); otherwise each adversary is searched on
           its own while the others play their default reply. This keeps the
@@ -156,14 +151,13 @@ class Searcher:
         for d, c in nbrs[me.head]:
             if d == my_move:
                 my_target = c
-        my_len = me.length
 
         defaults = {}
         searched = []
         for s in state.snakes:
             if s.id == self.me_id:
                 continue
-            defaults[s.id] = self._background_move(state, s, blocked, my_target, my_len)
+            defaults[s.id] = self._background_move(state, s, blocked)
             if s.id in self.adversary_ids:
                 opts = self._moves(state, s, blocked)
                 opts.sort(key=lambda d: _dist_after(state, s.head, d, my_target))

@@ -30,10 +30,9 @@ WEIGHT_NAMES = (
     "teammate_alive", "length_lead", "length_lead_cap", "length_behind_cap",
     "duel_length_behind_cap", "food_hungry", "food_normal", "starving", "health",
     "h2h_danger", "h2h_threat", "hungry_threshold", "duel_opp_space", "duel_opp_trapped",
-    "duel_edge", "duel_center", "duel_edge_opp", "grow_target", "food_grow", "size",
-    "contested_food", "center", "multi_edge", "default_kill", "adversary_radius",
-    "bg_food_health", "grow_abs", "grow_abs_cap", "multi_health",
-    "food_dist_cap", "joint_radius", "eat_now", "eat_decay",
+    "duel_edge", "duel_edge_opp", "grow_target", "food_grow", "size",
+    "contested_food", "adversary_radius",
+    "bg_food_health", "grow_abs", "grow_abs_cap", "joint_radius", "eat_now", "eat_decay",
 )
 
 MAX_CELLS = 128

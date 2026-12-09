@@ -78,14 +78,16 @@ def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights
     if USE_C and cengine.supports(state) and cengine.available():
         try:
             move, depth, nodes, root_scores = cengine.search(
-                state, me_id, teammates, weights, max(0.001, deadline - time.perf_counter())
+                state, me_id, teammates, weights, max(0.001, deadline - time.perf_counter()),
+                max_adversaries=int(weights.max_adversaries),
             )
             engine = "c"
         except Exception:
             traceback.print_exc()
             move = None
     if move is None:
-        searcher = Searcher(state, me_id, deadline=deadline, teammates=teammates, weights=weights)
+        searcher = Searcher(state, me_id, deadline=deadline, teammates=teammates, weights=weights,
+                            max_adversaries=int(weights.max_adversaries))
         move = searcher.best_move()
         depth, nodes, root_scores = searcher.depth_reached, searcher.nodes, searcher.root_scores
     elapsed = (time.perf_counter() - started) * 1000
