@@ -20,10 +20,12 @@ LOSS = -10_000_000
 
 
 class Weights:
-    space = 4.0
+    # space 6 / opp_space 4 / contested_food 1.5 together: 0.81 vs 0.61 pts/game
+    # (1 vs 3 stronger copies, 144 games); neutral in equal 2v2 and in duels.
+    space = 6.0
     trapped = 60.0
     tail_unreachable = 120.0
-    opp_space = 1.5
+    opp_space = 4.0  # 3+ snakes: cut opponents off (duel uses duel_opp_space)
     opp_trapped = 250.0
     opp_alive = 4000.0
     teammate_alive = 800.0
@@ -51,7 +53,7 @@ class Weights:
     grow_target = 8
     food_grow = 8.0
     size = 40.0
-    contested_food = 0.5
+    contested_food = 1.5
     center = 0.0  # tried 3.0: no gain in self-play
     multi_edge = 0.0  # head-on-edge penalty in 3+ snake games; 40 was neutral
     # Search: unsearched snakes default to the head-to-head that kills us (1)
