@@ -19,4 +19,4 @@ description: What was tried in the Battlesnake evaluation/search and how it scor
 - Arena vs Tensor (Dec 2026): our snake is the underdog (prod depth 4-5 with concurrent games), so judge 4-player changes by the 1-vs-3-stronger test. space 6 + opp_space 4 + contested_food 1.5 together: +0.2 pts/game there, neutral in equal 2v2/duel. grow_target=10/food_grow=12 neutral.
 
 - max_adversaries 2 vs 3 (Dec 2026): underdog 1-vs-3 equal (0.62 both, 144 games); 2v2 119-97 (72 games). Adopted 2 for +1 ply depth on the arena.
-- food_deny=6 adopted (underdog 0.76 vs 0.62; 3->0.68, 10->0.57; 2v2 110-106). Early aggression (food weights x2 for first 25 turns) gave nothing (0.67, with deny 0.65) and was removed. Arena: Tensor reaches length 6 by turn ~24, we by ~43.
+- food_deny=6 won in sim (underdog 0.76 vs 0.62; 2v2 110-106) but user saw it less hungry vs Tensor on the arena; reverted to 0 at user's request. Sim opponents are our copies, not Tensor. Early aggression (food weights x2 for first 25 turns) gave nothing (0.67, with deny 0.65) and was removed. Arena: Tensor reaches length 6 by turn ~24, we by ~43.

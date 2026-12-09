@@ -72,7 +72,9 @@ class Weights:
     # 1-vs-3 stronger copies: 3 -> 0.68, 6 -> 0.76, 10 -> 0.57 vs 0.62 without;
     # 2v2 vs the version without: 110-106. Doubling food weights for the first
     # 25 turns ("early aggression") gave nothing (0.67; with food_deny 6: 0.65).
-    food_deny = 6.0
+    # Off: on the arena (Dec 2026) 6.0 made the snake chase opponents' food
+    # instead of eating, and it fell behind Tensor Terror Zero again.
+    food_deny = 0.0
     food_deny_cap = 10
     # 3+ snakes: searched opponents of our length never step into a head-to-head
     # with us (both would die). Arena: Tensor took such cells 19% of the time.
