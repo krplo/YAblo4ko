@@ -42,6 +42,9 @@ class Weights:
     # Duel (1v1): space difference matters as much as own space; trap harder.
     duel_opp_space = 4.0
     duel_opp_trapped = 700.0
+    duel_edge = 40.0  # 30-60 won 56-59% of duels vs 0; 150 lost (42%)
+    duel_center = 0.0
+    duel_edge_opp = 0.5  # share of the edge/center term credited for pushing the opponent out
     # Multi-snake games (3+): grow early, keep away from corners/edges.
     grow_target = 8
     food_grow = 8.0
@@ -225,6 +228,25 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
                 score -= w.h2h_danger
             else:
                 score += w.h2h_threat
+
+    # --- duel: stay off the walls ------------------------------------------------
+    # A longer opponent running parallel one row inside seals a snake against
+    # the wall; the cut-off is deeper than our search sees (arena losses).
+    if duel and (w.duel_edge or w.duel_center):
+        hgt = state.height
+        on_edge = hx == 0 or hy == 0 or hx == width - 1 or hy == hgt - 1
+        if on_edge:
+            score -= w.duel_edge
+        if w.duel_center:
+            cx, cy = (width - 1) / 2, (hgt - 1) / 2
+            score -= (abs(hx - cx) + abs(hy - cy)) * w.duel_center
+        for k, s in enumerate(snakes):
+            if k != mk:
+                ox, oy = s.body[0] % width, s.body[0] // width
+                if ox == 0 or oy == 0 or ox == width - 1 or oy == hgt - 1:
+                    score += w.duel_edge * w.duel_edge_opp
+                if w.duel_center:
+                    score += (abs(ox - cx) + abs(oy - cy)) * w.duel_center * w.duel_edge_opp
 
     # --- length --------------------------------------------------------------
     lead = my_len - max_opp_len if max_opp_len else w.length_lead_cap

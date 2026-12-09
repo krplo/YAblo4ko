@@ -8,7 +8,7 @@ then 1v1 playoffs (QF/SF single duel, final Bo5).
 - `main.py` – API handlers + appearance (`info`); `server.py` – Flask app; `wsgi.py` – production entry.
 - `snake/game.py` – board model + exact Standard rules (`step`), shared by search and simulator.
 - `snake/evaluate.py` – position evaluation (bitboard Voronoi space with stalling, traps, tail reachability, length, food, head-to-head, duel weights).
-- `snake/search.py` – iterative-deepening alpha-beta. Up to 3 nearest opponents searched; the 2 closest (<=3 cells) move jointly, others one at a time; unsearched snakes play a safe default move (`default_kill`=0; the old "head-to-head that kills us" default was too timid in 4-player). In 3+ snake games the snake pushes to grow to length 8 (`grow_target`).
+- `snake/search.py` – iterative-deepening alpha-beta. Up to 3 nearest opponents searched; the 2 closest (<=3 cells) move jointly, others one at a time; unsearched snakes play a safe default move (`default_kill`=0; the old "head-to-head that kills us" default was too timid in 4-player). In 3+ snake games the snake pushes to grow to length 8 (`grow_target`). In duels it avoids the board edge (`duel_edge`) because longer opponents seal it against the wall.
 - `snake/brain.py` – move choice; `snake/timing.py` – adaptive think budget from the engine-reported `you.latency` (target total `TARGET_LATENCY_MS`=330, `MAX_THINK_MS`=210, `SAFETY_MS`=80; history shared between gunicorn workers via temp files).
 - `snake/bots.py`, `simulate.py` – reference bots and local tournament simulator.
 - `tests/` – `python -m unittest discover tests`.
