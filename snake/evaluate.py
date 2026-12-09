@@ -74,6 +74,9 @@ class Weights:
     # 25 turns ("early aggression") gave nothing (0.67; with food_deny 6: 0.65).
     food_deny = 6.0
     food_deny_cap = 10
+    # 3+ snakes: searched opponents of our length never step into a head-to-head
+    # with us (both would die). Arena: Tensor took such cells 19% of the time.
+    no_trade = 0
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so

@@ -49,6 +49,7 @@ class Searcher:
         self.joint_radius = getattr(weights, "joint_radius", 3)
         self.eat_now = getattr(weights, "eat_now", 0.0)
         self.eat_decay = getattr(weights, "eat_decay", 0.7)
+        self.no_trade = getattr(weights, "no_trade", 0)
 
         me = state.get(me_id)
         others = [s for s in state.snakes if s.id != me_id]
@@ -161,6 +162,10 @@ class Searcher:
             if s.id in self.adversary_ids:
                 opts = self._moves(state, s, blocked)
                 opts.sort(key=lambda d: _dist_after(state, s.head, d, my_target))
+                if (self.no_trade and len(opts) > 1 and len(state.snakes) > 2
+                        and len(s.body) == len(me.body)
+                        and _dist_after(state, s.head, opts[0], my_target) == 0):
+                    opts = opts[1:]  # equal length: it won't trade its life for ours
                 searched.append((state.manhattan(s.head, me.head), s.id, opts))
         searched.sort(key=lambda t: t[0])
 

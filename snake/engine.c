@@ -32,7 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE,
     W_COUNT
 };
 
@@ -499,6 +499,10 @@ static void reply_sets(const State *st, u128 blocked, int mk, int my_move, Reply
                 int dv = dirs[i], ds = dist[i], j = i - 1;
                 while (j >= 0 && dist[j] > ds) { dirs[j + 1] = dirs[j]; dist[j + 1] = dist[j]; j--; }
                 dirs[j + 1] = dv; dist[j + 1] = ds;
+            }
+            if (WT[W_NO_TRADE] != 0.0 && m > 1 && st->n > 2 && st->s[k].len == me->len && dist[0] == 0) {
+                for (int i = 1; i < m; i++) dirs[i - 1] = dirs[i];
+                m--;
             }
             sk[sn] = k; sdist[sn] = manhattan(oh, h); scnt[sn] = m;
             memcpy(sopts[sn], dirs, sizeof(int) * m);
