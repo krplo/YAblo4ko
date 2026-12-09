@@ -65,8 +65,20 @@ class Weights:
     # 30: +0.17 pts/game, 60: +0.21, 100: +0.04 (4-player self-play, 144 games each).
     grow_abs = 60.0
     grow_abs_cap = 20
-    # 3+ snakes: reward per health point, so food taken now beats the same food later.
-    multi_health = 6.0
+    # 3+ snakes: reward per health point at the leaf. 0: it rewarded eating *late*
+    # (higher leaf health), so the snake circled food; eat_now does this right.
+    multi_health = 0.0
+    # Cap on the food distance used by the non-hungry food terms. Without it,
+    # eating makes the "distance to nearest food" jump to the next (far) food,
+    # so the search kept food next to its head and circled it instead of eating.
+    food_dist_cap = 99
+    # The two closest adversaries within this distance move jointly (they can pinch us).
+    joint_radius = 3
+    # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
+    # eating now beats eating the same food later (the static evaluation alone
+    # cannot tell them apart; higher leaf health even favoured eating late).
+    eat_now = 150.0  # vs eat_now=0: 2v2 114-102, 1-vs-3 strong 0.79 vs 0.65 pts/game
+    eat_decay = 0.7
 
 
 _MASKS: dict = {}
@@ -278,7 +290,7 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
         if hungry:
             score -= food_dist * w.food_hungry
         elif max_opp_len and my_len - max_opp_len < 2:
-            score -= food_dist * w.food_normal
+            score -= min(food_dist, w.food_dist_cap) * w.food_normal
     score += health * w.health if health < w.hungry_threshold else w.hungry_threshold * w.health
 
     # --- multi-snake: grow early and hold the middle -----------------------------
@@ -290,12 +302,12 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
         if short > 0:
             score -= short * w.size
             if food_dist is not None:
-                score -= food_dist * w.food_grow
+                score -= min(food_dist, w.food_dist_cap) * w.food_grow
             elif state.food:
                 # No food in our own area: still drift towards the nearest one
                 # instead of idling in a corner.
                 near = min(abs(f % width - hx) + abs(f // width - hy) for f in state.food)
-                score -= near * w.food_grow * w.contested_food
+                score -= min(near, w.food_dist_cap) * w.food_grow * w.contested_food
         if w.multi_edge and (hx == 0 or hy == 0 or hx == width - 1 or hy == state.height - 1):
             score -= w.multi_edge
         if w.center:

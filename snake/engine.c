@@ -33,6 +33,7 @@ enum {
     W_DUEL_EDGE, W_DUEL_CENTER, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_CENTER, W_MULTI_EDGE, W_DEFAULT_KILL, W_ADVERSARY_RADIUS,
     W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_MULTI_HEALTH,
+    W_FOOD_DIST_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY,
     W_COUNT
 };
 
@@ -361,7 +362,8 @@ static double evaluate(const State *st, int mk) {
     } else {
         if (food_dist > health) score -= w[W_STARVING];
         if (health < w[W_HUNGRY_THRESHOLD]) score -= food_dist * w[W_FOOD_HUNGRY];
-        else if (max_opp_len && my_len - max_opp_len < 2) score -= food_dist * w[W_FOOD_NORMAL];
+        else if (max_opp_len && my_len - max_opp_len < 2)
+            score -= (food_dist < w[W_FOOD_DIST_CAP] ? food_dist : w[W_FOOD_DIST_CAP]) * w[W_FOOD_NORMAL];
     }
     score += health < w[W_HUNGRY_THRESHOLD] ? health * w[W_HEALTH] : w[W_HUNGRY_THRESHOLD] * w[W_HEALTH];
 
@@ -372,7 +374,8 @@ static double evaluate(const State *st, int mk) {
         double short_ = w[W_GROW_TARGET] - my_len;
         if (short_ > 0) {
             score -= short_ * w[W_SIZE];
-            if (food_dist >= 0) score -= food_dist * w[W_FOOD_GROW];
+            if (food_dist >= 0)
+                score -= (food_dist < w[W_FOOD_DIST_CAP] ? food_dist : w[W_FOOD_DIST_CAP]) * w[W_FOOD_GROW];
             else if (st->food) {
                 int near = 1 << 30;
                 for (int c = 0; c < N; c++)
@@ -380,7 +383,7 @@ static double evaluate(const State *st, int mk) {
                         int dd = abs(c % W - hx) + abs(c / W - hy);
                         if (dd < near) near = dd;
                     }
-                score -= near * w[W_FOOD_GROW] * w[W_CONTESTED_FOOD];
+                score -= (near < w[W_FOOD_DIST_CAP] ? near : w[W_FOOD_DIST_CAP]) * w[W_FOOD_GROW] * w[W_CONTESTED_FOOD];
             }
         }
         if (w[W_MULTI_EDGE] != 0.0 && (hx == 0 || hy == 0 || hx == W - 1 || hy == H - 1))
@@ -534,14 +537,14 @@ static void reply_sets(const State *st, u128 blocked, int mk, int my_move, Reply
     }
     int nclose = 0;
     for (int i = 0; i < sn; i++)
-        if (sdist[i] <= 3) nclose++;
+        if (sdist[i] <= WT[W_JOINT_RADIUS]) nclose++;
     int start = 0;
     int skip_a = -1, skip_b = -1;
     if (nclose >= 2) {
         /* the two closest are the first two entries with dist <= 3 */
         int ia = -1, ib = -1;
         for (int i = 0; i < sn; i++)
-            if (sdist[i] <= 3) { if (ia < 0) ia = i; else if (ib < 0) ib = i; }
+            if (sdist[i] <= WT[W_JOINT_RADIUS]) { if (ia < 0) ia = i; else if (ib < 0) ib = i; }
         for (int x = 0; x < scnt[ia]; x++)
             for (int y = 0; y < scnt[ib]; y++) {
                 int *mv = rs->moves[rs->n++];
@@ -566,10 +569,19 @@ static double search_min(const State *st, u128 blocked, int my_move, int depth, 
     ReplySets rs;
     reply_sets(st, blocked, mk, my_move, &rs);
     double worst = INFINITY;
+    int bonus_on = WT[W_EAT_NOW] != 0.0 && st->n > 2;
+    int my_len = st->s[mk].len;
     for (int r = 0; r < rs.n; r++) {
         State child;
         step(st, rs.moves[r], &child);
-        double v = search_max(&child, depth - 1, ply + 1, alpha, beta);
+        double bonus = 0.0;
+        if (bonus_on) {
+            int ck = find(&child, ME);
+            if (ck >= 0 && child.s[ck].len > my_len) bonus = WT[W_EAT_NOW] * pow(WT[W_EAT_DECAY], ply);
+        }
+        double v = bonus != 0.0
+            ? search_max(&child, depth - 1, ply + 1, alpha - bonus, beta - bonus) + bonus
+            : search_max(&child, depth - 1, ply + 1, alpha, beta);
         if (TIMED_OUT) return 0;
         if (v < worst) worst = v;
         if (worst < beta) beta = worst;

@@ -47,6 +47,9 @@ class Searcher:
             adversary_radius = int(getattr(weights, "adversary_radius", 8))
         self.default_kill = bool(getattr(weights, "default_kill", 1))
         self.bg_food_health = getattr(weights, "bg_food_health", 40)
+        self.joint_radius = getattr(weights, "joint_radius", 3)
+        self.eat_now = getattr(weights, "eat_now", 0.0)
+        self.eat_decay = getattr(weights, "eat_decay", 0.7)
 
         me = state.get(me_id)
         others = [s for s in state.snakes if s.id != me_id]
@@ -170,7 +173,7 @@ class Searcher:
         if not searched:
             yield defaults
             return
-        close = [t for t in searched if t[0] <= 3]
+        close = [t for t in searched if t[0] <= self.joint_radius]
         if len(close) >= 2:
             (_, a, a_opts), (_, b, b_opts) = close[0], close[1]
             for ma in a_opts:
@@ -190,10 +193,20 @@ class Searcher:
 
     def _min(self, state, blocked, my_move, depth, ply, alpha, beta) -> float:
         worst = float("inf")
+        bonus_on = self.eat_now and len(state.snakes) > 2
+        my_len = len(state.get(self.me_id).body)
         for moves in self._reply_sets(state, blocked, my_move):
             moves[self.me_id] = my_move
             child = step(state, moves)
-            v = self._max(child, depth - 1, ply + 1, alpha, beta)
+            bonus = 0.0
+            if bonus_on:
+                me = child.get(self.me_id)
+                if me is not None and len(me.body) > my_len:
+                    bonus = self.eat_now * self.eat_decay ** ply
+            if bonus:
+                v = self._max(child, depth - 1, ply + 1, alpha - bonus, beta - bonus) + bonus
+            else:
+                v = self._max(child, depth - 1, ply + 1, alpha, beta)
             if v < worst:
                 worst = v
             if worst < beta:
