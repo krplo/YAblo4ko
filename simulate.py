@@ -27,6 +27,10 @@ CARDINALS = [(1, 5), (5, 1), (5, 9), (9, 5)]
 
 
 def make_bot(kind: str, budget_ms: int):
+    # Per-bot thinking time: "<bot>@<ms>", e.g. pkg:snake_v1@160 (a stronger sparring partner).
+    if "@" in kind:
+        kind, ms = kind.rsplit("@", 1)
+        budget_ms = int(ms)
     if kind == "ours":
         return lambda gs: choose_move(gs, budget_ms=budget_ms, verbose=False)
     if kind.startswith("ours:"):
