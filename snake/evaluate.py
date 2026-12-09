@@ -58,6 +58,15 @@ class Weights:
     # or to a plain safe move (0); adversaries farther than this are not searched.
     default_kill = 0
     adversary_radius = 8
+    # Unsearched snakes step onto adjacent food when their health is below this.
+    bg_food_health = 40  # 101 (always eat) was neutral
+    # 3+ snakes: flat reward per body segment up to grow_abs_cap (eating always pays,
+    # even when far behind the longest opponent where length_lead is capped).
+    # 30: +0.17 pts/game, 60: +0.21, 100: +0.04 (4-player self-play, 144 games each).
+    grow_abs = 60.0
+    grow_abs_cap = 20
+    # 3+ snakes: reward per health point, so food taken now beats the same food later.
+    multi_health = 6.0
 
 
 _MASKS: dict = {}
@@ -274,6 +283,9 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
 
     # --- multi-snake: grow early and hold the middle -----------------------------
     if not duel and len(snakes) > 2:
+        if w.grow_abs:
+            score += min(my_len, w.grow_abs_cap) * w.grow_abs
+        score += health * w.multi_health
         short = w.grow_target - my_len
         if short > 0:
             score -= short * w.size

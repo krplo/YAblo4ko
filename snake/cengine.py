@@ -32,6 +32,7 @@ WEIGHT_NAMES = (
     "h2h_danger", "h2h_threat", "hungry_threshold", "duel_opp_space", "duel_opp_trapped",
     "duel_edge", "duel_center", "duel_edge_opp", "grow_target", "food_grow", "size",
     "contested_food", "center", "multi_edge", "default_kill", "adversary_radius",
+    "bg_food_health", "grow_abs", "grow_abs_cap", "multi_health",
 )
 
 MAX_CELLS = 128
@@ -89,7 +90,8 @@ def _load():
                     print(f"cengine: rebuild failed ({e}); using existing library", file=sys.stderr)
                 _built = True
         os.makedirs(_COPY_DIR, exist_ok=True)
-        copy = os.path.join(_COPY_DIR, f"engine_{os.getpid()}_{threading.get_ident()}.so")
+        tag = abs(hash(_LIB)) % 10**8  # distinct per package copy (simulator runs several)
+        copy = os.path.join(_COPY_DIR, f"engine_{tag}_{os.getpid()}_{threading.get_ident()}.so")
         shutil.copyfile(_LIB, copy)
         lib = ctypes.CDLL(copy)
         _declare(lib)

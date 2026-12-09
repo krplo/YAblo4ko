@@ -32,6 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_CENTER, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_CENTER, W_MULTI_EDGE, W_DEFAULT_KILL, W_ADVERSARY_RADIUS,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_MULTI_HEALTH,
     W_COUNT
 };
 
@@ -365,6 +366,9 @@ static double evaluate(const State *st, int mk) {
     score += health < w[W_HUNGRY_THRESHOLD] ? health * w[W_HEALTH] : w[W_HUNGRY_THRESHOLD] * w[W_HEALTH];
 
     if (!duel && n > 2) {
+        if (w[W_GROW_ABS] != 0.0)
+            score += (my_len < w[W_GROW_ABS_CAP] ? my_len : w[W_GROW_ABS_CAP]) * w[W_GROW_ABS];
+        score += health * w[W_MULTI_HEALTH];
         double short_ = w[W_GROW_TARGET] - my_len;
         if (short_ > 0) {
             score -= short_ * w[W_SIZE];
@@ -421,7 +425,7 @@ static int background_move(const State *st, int k, u128 blocked, int my_target, 
         int c = cells[i], fr = 0;
         for (int j = 0; j < NB_CNT[c]; j++)
             if (!((blocked >> NB_CELL[c][j]) & 1)) fr++;
-        if (((st->food >> c) & 1) && s->health < 40) fr += 2;
+        if (((st->food >> c) & 1) && s->health < WT[W_BG_FOOD_HEALTH]) fr += 2;
         if (fr > best_free) { best = dirs[i]; best_free = fr; }
     }
     if (best >= 0) return best;

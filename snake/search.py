@@ -46,6 +46,7 @@ class Searcher:
         if adversary_radius is None:
             adversary_radius = int(getattr(weights, "adversary_radius", 8))
         self.default_kill = bool(getattr(weights, "default_kill", 1))
+        self.bg_food_health = getattr(weights, "bg_food_health", 40)
 
         me = state.get(me_id)
         others = [s for s in state.snakes if s.id != me_id]
@@ -83,7 +84,7 @@ class Searcher:
         best, best_free = None, -1
         for d, c in safe_moves(state, snake, blocked):
             free = sum(1 for _, nc in nbrs[c] if nc not in blocked)
-            if c in state.food and snake.health < 40:
+            if c in state.food and snake.health < self.bg_food_health:
                 free += 2
             if free > best_free:
                 best, best_free = d, free
