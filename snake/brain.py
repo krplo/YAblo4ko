@@ -1,6 +1,7 @@
 """Entry point for move decisions: turns an API request into a move."""
 from __future__ import annotations
 
+import os
 import time
 import traceback
 
@@ -8,7 +9,10 @@ from .evaluate import Weights
 from .game import parse
 from .search import Searcher
 
-from . import timing
+from . import cengine, timing
+
+# The C engine plays exactly like the Python search, only ~100x faster.
+USE_C = os.environ.get("SNAKE_ENGINE", "c") != "py"
 
 
 def teammates_of(game_state: dict) -> frozenset:
@@ -66,23 +70,38 @@ def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights
     if adaptive:
         budget_ms, net = timing.plan_budget(game_state)
     state, me_id = parse(game_state)
-    searcher = Searcher(
-        state,
-        me_id,
-        deadline=started + budget_ms / 1000.0,
-        teammates=teammates_of(game_state),
-        weights=weights or Weights,
-    )
-    move = searcher.best_move()
+    deadline = started + budget_ms / 1000.0
+    teammates = teammates_of(game_state)
+    weights = weights or Weights
+    engine = "py"
+    move = None
+    if USE_C and cengine.supports(state) and cengine.available():
+        try:
+            move, depth, nodes, root_scores = cengine.search(
+                state, me_id, teammates, weights, max(0.001, deadline - time.perf_counter())
+            )
+            engine = "c"
+        except Exception:
+            traceback.print_exc()
+            move = None
+    if move is None:
+        searcher = Searcher(state, me_id, deadline=deadline, teammates=teammates, weights=weights)
+        move = searcher.best_move()
+        depth, nodes, root_scores = searcher.depth_reached, searcher.nodes, searcher.root_scores
     elapsed = (time.perf_counter() - started) * 1000
     if adaptive:
         timing.record_compute(game_state, elapsed)
     if verbose:
-        scores = ", ".join(f"{m}={v:.0f}" for m, v in searcher.root_scores.items())
+        scores = ", ".join(f"{m}={v:.0f}" for m, v in root_scores.items())
         print(
-            f"MOVE turn={game_state.get('turn')} -> {move} | depth={searcher.depth_reached} "
-            f"nodes={searcher.nodes} {elapsed:.0f}ms/{budget_ms} "
+            f"MOVE turn={game_state.get('turn')} -> {move} | {engine} depth={depth} "
+            f"nodes={nodes} {elapsed:.0f}ms/{budget_ms} "
             f"lat={net.get('latency')} net={net.get('overhead')}/{net.get('overhead_hi')} | {scores}",
             flush=True,
         )
     return {"move": move}
+
+
+# Build/load the C engine at import (server start), not during the first move.
+if USE_C:
+    cengine.available()
