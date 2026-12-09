@@ -76,9 +76,11 @@ class Weights:
     # instead of eating, and it fell behind Tensor Terror Zero again.
     food_deny = 0.0
     food_deny_cap = 10
-    # 3+ snakes: searched opponents of our length never step into a head-to-head
-    # with us (both would die). Arena: Tensor took such cells 19% of the time.
-    no_trade = 0
+    # 3+ snakes: searched opponents of our length never step onto the food we
+    # step onto (the head-to-head would kill both). Arena: Tensor stepped next to
+    # equal heads 19% of the time, we 1%, so we gave up every equally-near food.
+    # On for an arena trial (Dec 2026); not validated in self-play.
+    no_trade = 1
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so

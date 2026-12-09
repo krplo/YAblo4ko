@@ -500,7 +500,7 @@ static void reply_sets(const State *st, u128 blocked, int mk, int my_move, Reply
                 while (j >= 0 && dist[j] > ds) { dirs[j + 1] = dirs[j]; dist[j + 1] = dist[j]; j--; }
                 dirs[j + 1] = dv; dist[j + 1] = ds;
             }
-            if (WT[W_NO_TRADE] != 0.0 && m > 1 && st->n > 2 && st->s[k].len == me->len && dist[0] == 0) {
+            if (WT[W_NO_TRADE] != 0.0 && m > 1 && st->n > 2 && my_target >= 0 && ((st->food >> my_target) & 1) && st->s[k].len == me->len && dist[0] == 0) {
                 for (int i = 1; i < m; i++) dirs[i - 1] = dirs[i];
                 m--;
             }

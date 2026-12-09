@@ -162,10 +162,10 @@ class Searcher:
             if s.id in self.adversary_ids:
                 opts = self._moves(state, s, blocked)
                 opts.sort(key=lambda d: _dist_after(state, s.head, d, my_target))
-                if (self.no_trade and len(opts) > 1 and len(state.snakes) > 2
+                if (self.no_trade and len(opts) > 1 and len(state.snakes) > 2 and my_target in state.food
                         and len(s.body) == len(me.body)
                         and _dist_after(state, s.head, opts[0], my_target) == 0):
-                    opts = opts[1:]  # equal length: it won't trade its life for ours
+                    opts = opts[1:]  # contested food, equal length: it won't trade its life for ours
                 searched.append((state.manhattan(s.head, me.head), s.id, opts))
         searched.sort(key=lambda t: t[0])
 
