@@ -53,8 +53,7 @@ class Weights:
     food_grow = 8.0
     size = 40.0
     contested_food = 1.5
-    # Removed after testing (no gain): center pull 3, edge penalty 40 in 3+ games,
-    # leaf health reward, "unsearched snakes take the head-to-head that kills us".
+    # Removed after testing (no gain): leaf health reward, "unsearched snakes take the head-to-head that kills us".
     # Adversaries farther than this are not searched (they play a safe default move).
     adversary_radius = 8
     # 2 vs 3: equal in 1-vs-3 underdog (0.62 both), 2v2 119-97 over 72 games;
@@ -83,15 +82,19 @@ class Weights:
     no_trade = 0
     # Reward per missing exit (below 3) of each opponent's head: neighbours it
     # reaches first. Pushes the search to hold opponents with 1-2 ways out.
-    squeeze = 0.0  # arena trial: led into traps, turned off
+    # Sim (Dec 2026, two runs): underdog 0.78 vs 0.72, duel 45% vs 37%, 2v2 even.
+    squeeze = 30.0
     # 3+ snakes: pull per cell of distance from the centre during the first
     # center_turns turns (Tensor Terror Zero opens to the centre and eats twice
     # as often early); extra pull while no food is in our area (any turn);
     # flat penalty for our head on the edge.
-    center_pull = 0.0
+    # center 15 + edge 40 + squeeze 30 together vs none (Dec 2026, rivals get 2.5-4x
+    # think time): underdog 0.77 vs 0.68/0.76, 2v2 107 vs 97/93. Center+edge without
+    # squeeze: underdog 0.62. Off/neutral: center_nofood, self_squeeze, food_always.
+    center_pull = 15.0
     center_turns = 30
     center_nofood = 0.0
-    edge_multi = 0.0
+    edge_multi = 40.0
     # All games: penalty per missing exit (below 3) of our own head ("anti-squeeze").
     self_squeeze = 0.0
     # All games: pull to our nearest own food at any length/health/lead.

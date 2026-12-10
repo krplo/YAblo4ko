@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import itertools
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,7 @@ _error = None
 _built = False
 _build_lock = threading.Lock()
 _local = threading.local()
+_copy_seq = itertools.count()
 _COPY_DIR = os.path.join(tempfile.gettempdir(), "battlesnake-engine")
 
 
@@ -92,9 +94,12 @@ def _load():
                 _built = True
         os.makedirs(_COPY_DIR, exist_ok=True)
         tag = abs(hash(_LIB)) % 10**8  # distinct per package copy (simulator runs several)
-        copy = os.path.join(_COPY_DIR, f"engine_{tag}_{os.getpid()}_{threading.get_ident()}.so")
+        # Unique name per load: thread idents are reused after a thread exits, and
+        # overwriting a library that is still mapped crashes the process.
+        copy = os.path.join(_COPY_DIR, f"engine_{tag}_{os.getpid()}_{next(_copy_seq)}.so")
         shutil.copyfile(_LIB, copy)
         lib = ctypes.CDLL(copy)
+        os.remove(copy)  # stays mapped; avoids piling up one file per request thread
         _declare(lib)
         _local.lib = lib
     except Exception as e:

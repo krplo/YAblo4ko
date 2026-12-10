@@ -7,3 +7,4 @@ description: Constraints for snake/engine.c (C port of the search) on Replit
 **How to apply:** keep engine.c free of TLS/pthread; keep Python and C evaluation identical (test_cengine.py), C is what actually plays.
 
 - Long simulator runs must live inside the workspace (e.g. a gitignored `.sim/` dir) and run with keep-alive: `/tmp` copies and background jobs were wiped when the workspace slept overnight.
+- Per-thread .so copies must get a unique file name per load (counter), not the thread ident: idents are reused after a thread exits, and overwriting a still-mapped .so segfaults the process. The Flask dev server (new thread per request) crashed this way; gunicorn gthread pools hid it.
