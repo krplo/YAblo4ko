@@ -84,6 +84,18 @@ class Weights:
     # Reward per missing exit (below 3) of each opponent's head: neighbours it
     # reaches first. Pushes the search to hold opponents with 1-2 ways out.
     squeeze = 0.0  # arena trial: led into traps, turned off
+    # 3+ snakes: pull per cell of distance from the centre during the first
+    # center_turns turns (Tensor Terror Zero opens to the centre and eats twice
+    # as often early); extra pull while no food is in our area (any turn);
+    # flat penalty for our head on the edge.
+    center_pull = 0.0
+    center_turns = 30
+    center_nofood = 0.0
+    edge_multi = 0.0
+    # All games: penalty per missing exit (below 3) of our own head ("anti-squeeze").
+    self_squeeze = 0.0
+    # All games: pull to our nearest own food at any length/health/lead.
+    food_always = 0.0
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
@@ -245,6 +257,22 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
     my_head = me.body[0]
     width = state.width
     hx, hy = my_head % width, my_head // width
+    if not duel and len(snakes) > 2:
+        cp = w.center_pull if food_dist is not None else w.center_pull + w.center_nofood
+        if cp:
+            score -= cp * 0.5 * (abs(2 * hx - (width - 1)) + abs(2 * hy - (state.height - 1)))
+        if w.edge_multi and (hx == 0 or hy == 0 or hx == width - 1 or hy == state.height - 1):
+            score -= w.edge_multi
+    if w.self_squeeze:
+        # Anti-squeeze: our own exits (neighbours of our head we reach first).
+        # A wall or a longer snake alongside takes them away.
+        own = owned[mk]
+        exits = 0
+        for _, c in neighbor_table(width, state.height)[my_head]:
+            if own >> c & 1:
+                exits += 1
+        if exits < 3:
+            score -= w.self_squeeze * (3 - exits)
     for k, s in enumerate(snakes):
         if k == mk:
             continue
@@ -314,6 +342,8 @@ def evaluate(state: State, me_id: str, teammates: frozenset, w=Weights) -> float
         elif max_opp_len and my_len - max_opp_len < 2:
             score -= food_dist * w.food_normal
     score += health * w.health if health < w.hungry_threshold else w.hungry_threshold * w.health
+    if w.food_always and food_dist is not None:
+        score -= food_dist * w.food_always
 
     # --- multi-snake: grow early -----------------------------------------------
     if not duel and len(snakes) > 2:

@@ -73,6 +73,8 @@ def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights
     deadline = started + budget_ms / 1000.0
     teammates = teammates_of(game_state)
     weights = weights or Weights
+    if weights.center_pull and state.turn >= weights.center_turns:
+        weights = type("LateWeights", (weights,), {"center_pull": 0.0})
     engine = "py"
     move = None
     if USE_C and cengine.supports(state) and cengine.available():

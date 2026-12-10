@@ -32,7 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE, W_SQUEEZE,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE, W_SQUEEZE, W_CENTER_PULL, W_EDGE_MULTI, W_CENTER_NOFOOD, W_SELF_SQUEEZE, W_FOOD_ALWAYS,
     W_COUNT
 };
 
@@ -314,6 +314,19 @@ static double evaluate(const State *st, int mk) {
     int max_opp_len = 0;
     int my_head = me->body[0];
     int hx = my_head % W, hy = my_head / W;
+    if (!duel && n > 2) {
+        double cp = food_dist >= 0 ? w[W_CENTER_PULL] : w[W_CENTER_PULL] + w[W_CENTER_NOFOOD];
+        if (cp != 0.0)
+            score -= cp * 0.5 * (abs(2 * hx - (W - 1)) + abs(2 * hy - (H - 1)));
+        if (w[W_EDGE_MULTI] != 0.0 && (hx == 0 || hy == 0 || hx == W - 1 || hy == H - 1))
+            score -= w[W_EDGE_MULTI];
+    }
+    if (w[W_SELF_SQUEEZE] != 0.0) {
+        int exits = 0;
+        for (int i = 0; i < NB_CNT[my_head]; i++)
+            if ((owned[mk] >> NB_CELL[my_head][i]) & 1) exits++;
+        if (exits < 3) score -= w[W_SELF_SQUEEZE] * (3 - exits);
+    }
     for (int k = 0; k < n; k++) {
         if (k == mk) continue;
         const Snake *s = &st->s[k];
@@ -370,6 +383,7 @@ static double evaluate(const State *st, int mk) {
         else if (max_opp_len && my_len - max_opp_len < 2) score -= food_dist * w[W_FOOD_NORMAL];
     }
     score += health < w[W_HUNGRY_THRESHOLD] ? health * w[W_HEALTH] : w[W_HUNGRY_THRESHOLD] * w[W_HEALTH];
+    if (w[W_FOOD_ALWAYS] != 0.0 && food_dist >= 0) score -= food_dist * w[W_FOOD_ALWAYS];
 
     if (!duel && n > 2) {
         if (w[W_GROW_ABS] != 0.0)

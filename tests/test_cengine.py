@@ -65,3 +65,29 @@ class EngineMatchesPythonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TRIAL_WEIGHTS = type("TrialWeights", (Weights,), {
+    "squeeze": 30.0, "center_pull": 15.0, "center_nofood": 10.0, "edge_multi": 40.0,
+    "self_squeeze": 50.0, "food_always": 4.0,
+})
+
+
+@unittest.skipUnless(cengine.available(), "C engine not available")
+class TrialWeightsMatchTest(unittest.TestCase):
+    """Weights that are off in production must still match between C and Python."""
+
+    def test_evaluate_and_search_match(self):
+        for gs in POSITIONS:
+            for s in gs["board"]["snakes"]:
+                state, _ = parse(gs)
+                self.assertAlmostEqual(evaluate(state, s["id"], frozenset(), TRIAL_WEIGHTS),
+                                       cengine.evaluate(state, s["id"], frozenset(), TRIAL_WEIGHTS), places=6)
+            state, me = parse(gs)
+            for depth in (1, 2, 3):
+                s = Searcher(state, me, deadline=time.perf_counter() + 60, max_depth=depth, weights=TRIAL_WEIGHTS)
+                move = s.best_move()
+                c_move, _, _, c_scores = cengine.search(state, me, frozenset(), TRIAL_WEIGHTS, 60.0, max_depth=depth)
+                self.assertEqual(move, c_move)
+                for m, v in s.root_scores.items():
+                    self.assertAlmostEqual(v, c_scores[m], places=6)
