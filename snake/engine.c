@@ -32,7 +32,7 @@ enum {
     W_H2H_DANGER, W_H2H_THREAT, W_HUNGRY_THRESHOLD, W_DUEL_OPP_SPACE, W_DUEL_OPP_TRAPPED,
     W_DUEL_EDGE, W_DUEL_EDGE_OPP, W_GROW_TARGET, W_FOOD_GROW, W_SIZE,
     W_CONTESTED_FOOD, W_ADVERSARY_RADIUS,
-    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE, W_SQUEEZE, W_CENTER_PULL, W_EDGE_MULTI, W_CENTER_NOFOOD, W_SELF_SQUEEZE, W_FOOD_ALWAYS,
+    W_BG_FOOD_HEALTH, W_GROW_ABS, W_GROW_ABS_CAP, W_JOINT_RADIUS, W_EAT_NOW, W_EAT_DECAY, W_FOOD_DENY, W_FOOD_DENY_CAP, W_NO_TRADE, W_SQUEEZE, W_CENTER_PULL, W_EDGE_MULTI, W_CENTER_NOFOOD, W_SELF_SQUEEZE, W_FOOD_ALWAYS, W_TT,
     W_COUNT
 };
 
@@ -83,6 +83,16 @@ typedef struct { uint64_t key; uint32_t gen; uint8_t move; } HtEntry;
 static HtEntry *HT = 0;
 static uint32_t GEN = 0;
 
+/* Value table (transpositions): key includes healths and ply; entries are valid
+ * only for the same remaining depth within one search (GEN). */
+#define TT_BITS 18
+#define TT_SIZE (1u << TT_BITS)
+enum { TT_EXACT = 0, TT_LOWER = 1, TT_UPPER = 2 };
+typedef struct { uint64_t key; double value; uint32_t gen; uint8_t depth, flag; } TtEntry;
+static TtEntry *TT = 0, *TT_BUF = 0;
+static uint64_t ZH[MAXS][128];
+static uint64_t ZPLY[64];
+
 static double now_sec(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -115,6 +125,9 @@ static void init_zobrist(void) {
         for (int j = 0; j < MAXB; j++)
             for (int c = 0; c < MAXN; c++) ZB[i][j][c] = rnd64();
     for (int c = 0; c < MAXN; c++) ZF[c] = rnd64();
+    for (int i = 0; i < MAXS; i++)
+        for (int j = 0; j < 128; j++) ZH[i][j] = rnd64();
+    for (int i = 0; i < 64; i++) ZPLY[i] = rnd64();
 }
 
 static void setup_board(int w, int h) {
@@ -582,7 +595,16 @@ static double search_min(const State *st, u128 blocked, int my_move, int depth, 
     double worst = INFINITY;
     int bonus_on = WT[W_EAT_NOW] != 0.0 && st->n > 2;
     int my_len = st->s[mk].len;
-    for (int r = 0; r < rs.n; r++) {
+    /* Refutation table (tt only): try the reply that was best here last time first. */
+    uint64_t rkey = 0;
+    int first = 0, best_r = 0;
+    if (TT && rs.n > 1) {
+        rkey = (state_key(st) ^ ZPLY[my_move] * 0x9E3779B97F4A7C15ull) + 0x51ED27;
+        int hint = ht_get(rkey);
+        if (hint > 0 && hint < rs.n) first = hint;
+    }
+    for (int ri = 0; ri < rs.n; ri++) {
+        int r = ri == 0 ? first : (ri <= first ? ri - 1 : ri);
         State child;
         step(st, rs.moves[r], &child);
         double bonus = 0.0;
@@ -594,10 +616,11 @@ static double search_min(const State *st, u128 blocked, int my_move, int depth, 
             ? search_max(&child, depth - 1, ply + 1, alpha - bonus, beta - bonus) + bonus
             : search_max(&child, depth - 1, ply + 1, alpha, beta);
         if (TIMED_OUT) return 0;
-        if (v < worst) worst = v;
+        if (v < worst) { worst = v; best_r = r; }
         if (worst < beta) beta = worst;
         if (alpha >= beta) break;
     }
+    if (TT && rs.n > 1) ht_put(rkey, best_r);
     return worst;
 }
 
@@ -625,6 +648,22 @@ static double search_max(const State *st, int depth, int ply, double alpha, doub
             }
         }
     }
+    TtEntry *te = 0;
+    uint64_t vkey = 0;
+    double alpha0 = alpha;
+    if (TT && ply < 64) {
+        vkey = (use_key ? key : state_key(st)) ^ ZPLY[ply];
+        for (int k = 0; k < st->n; k++) {
+            int hp = st->s[k].health;
+            vkey ^= ZH[st->s[k].id][hp < 0 ? 0 : hp > 127 ? 127 : hp];
+        }
+        te = &TT[vkey & (TT_SIZE - 1)];
+        if (te->gen == GEN && te->key == vkey && te->depth == depth) {
+            if (te->flag == TT_EXACT) return te->value;
+            if (te->flag == TT_LOWER && te->value >= beta) return te->value;
+            if (te->flag == TT_UPPER && te->value <= alpha) return te->value;
+        }
+    }
     double best = -INFINITY;
     int best_move = moves[0];
     for (int i = 0; i < m; i++) {
@@ -635,6 +674,10 @@ static double search_max(const State *st, int depth, int ply, double alpha, doub
         if (alpha >= beta) break;
     }
     if (use_key) ht_put(key, best_move);
+    if (te) {
+        te->key = vkey; te->gen = GEN; te->depth = (uint8_t)depth; te->value = best;
+        te->flag = best >= beta ? TT_LOWER : best <= alpha0 ? TT_UPPER : TT_EXACT;
+    }
     return best;
 }
 
@@ -659,8 +702,14 @@ int choose(int w, int h, int n, const int *ids, const int *lens, const int *bodi
         HT = (HtEntry *)calloc(HT_SIZE, sizeof(HtEntry));
         if (!HT) return -1;
     }
+    if (WT[W_TT] != 0.0 && !TT_BUF) TT_BUF = (TtEntry *)calloc(TT_SIZE, sizeof(TtEntry));
+    TT = WT[W_TT] != 0.0 ? TT_BUF : 0;
     GEN++;
-    if (GEN == 0) { memset(HT, 0, sizeof(HtEntry) * HT_SIZE); GEN = 1; }
+    if (GEN == 0) {
+        memset(HT, 0, sizeof(HtEntry) * HT_SIZE);
+        if (TT_BUF) memset(TT_BUF, 0, sizeof(TtEntry) * TT_SIZE);
+        GEN = 1;
+    }
 
     State root;
     root.n = n;

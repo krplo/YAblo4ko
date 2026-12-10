@@ -4,11 +4,14 @@ import time
 import unittest
 
 from snake import cengine
-from snake.evaluate import Weights, evaluate
+from snake.evaluate import Weights as ProdWeights, evaluate
 from snake.game import parse
 from snake.search import Searcher
 
 from tests.test_brain import game, snake_json
+
+# Python has no value table, so exact parity is checked with it off.
+Weights = type("NoTT", (ProdWeights,), {"tt": 0})
 
 POSITIONS = [
     game(snake_json("me", [(5, 5), (5, 4), (5, 3), (4, 3)]),
@@ -63,9 +66,6 @@ class EngineMatchesPythonTest(unittest.TestCase):
             self.assertEqual(r[3], expected[3])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 TRIAL_WEIGHTS = type("TrialWeights", (Weights,), {
     "squeeze": 30.0, "center_pull": 15.0, "center_nofood": 10.0, "edge_multi": 40.0,
@@ -91,3 +91,22 @@ class TrialWeightsMatchTest(unittest.TestCase):
                 self.assertEqual(move, c_move)
                 for m, v in s.root_scores.items():
                     self.assertAlmostEqual(v, c_scores[m], places=6)
+
+
+@unittest.skipUnless(cengine.available(), "C engine not available")
+class ValueTableTest(unittest.TestCase):
+    """The value table only saves work: same move and same best score at fixed depth."""
+
+    def test_same_result_with_table(self):
+        on = type("TT", (ProdWeights,), {"tt": 1})
+        for gs in POSITIONS:
+            state, me = parse(gs)
+            for depth in (2, 4, 6):
+                off_r = cengine.search(state, me, frozenset(), Weights, 60.0, max_depth=depth)
+                on_r = cengine.search(state, me, frozenset(), on, 60.0, max_depth=depth)
+                self.assertEqual(off_r[0], on_r[0])
+                self.assertAlmostEqual(max(off_r[3].values()), max(on_r[3].values()), places=6)
+
+
+if __name__ == "__main__":
+    unittest.main()

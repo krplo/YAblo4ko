@@ -99,6 +99,10 @@ class Weights:
     self_squeeze = 0.0
     # All games: pull to our nearest own food at any length/health/lead.
     food_always = 0.0
+    # C engine only: transposition table of searched values (same position, ply
+    # and remaining depth reached by a different move order is not searched again).
+    # The Python search ignores it; tests compare C with tt=0 against Python.
+    tt = 1
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so

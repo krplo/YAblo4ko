@@ -22,3 +22,8 @@ description: What was tried in the Battlesnake evaluation/search and how it scor
 - food_deny=6 won in sim (underdog 0.76 vs 0.62; 2v2 110-106) but user saw it less hungry vs Tensor on the arena; reverted to 0 at user's request. Sim opponents are our copies, not Tensor. Early aggression (food weights x2 for first 25 turns) gave nothing (0.67, with deny 0.65) and was removed. Arena: Tensor reaches length 6 by turn ~24, we by ~43.
 - no_trade=1 (opponents of equal length assumed not to take a mutual head-on) enabled for an arena trial at user's request; not validated in sim.
 - Dec 2026 vs stronger copies (2.5-4x think time): adopted center_pull=15 (turns <30, 3+ snakes) + edge_multi=40 (3+) + squeeze=30 together: underdog 0.77 vs 0.68/0.76, 2v2 107 vs 97/93; squeeze alone duel 45% vs 37%. Center+edge without squeeze lost underdog (0.62). Neutral/off: self_squeeze (own exits) 40/100, food_always 4, center_nofood 15. Baseline repeats differ by ~0.08 underdog and ~5 team pts -> always rerun the baseline in the same session.
+
+## Value transposition table (tt weight, C only) — adopted 2026-12-10
+- Same move/score as no-table at fixed depth (46/46 arena positions); 2.3x fewer nodes; 4p depth @100ms 7.2 -> 7.75.
+- Sim vs published (rivals 2.5-4x time): underdog 0.81 vs 0.65, 2v2 team 108 vs 94, duel 44% vs 40%.
+- Python has no table: parity tests must force tt=0.

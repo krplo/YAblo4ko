@@ -34,7 +34,7 @@ WEIGHT_NAMES = (
     "duel_edge", "duel_edge_opp", "grow_target", "food_grow", "size",
     "contested_food", "adversary_radius",
     "bg_food_health", "grow_abs", "grow_abs_cap", "joint_radius", "eat_now", "eat_decay",
-    "food_deny", "food_deny_cap", "no_trade", "squeeze", "center_pull", "edge_multi", "center_nofood", "self_squeeze", "food_always",
+    "food_deny", "food_deny_cap", "no_trade", "squeeze", "center_pull", "edge_multi", "center_nofood", "self_squeeze", "food_always", "tt",
 )
 
 MAX_CELLS = 128
