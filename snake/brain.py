@@ -53,6 +53,33 @@ def fallback_move(game_state: dict) -> str:
         return "up"
 
 
+TIE_EPS = 0.5
+_DELTAS = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
+
+
+def break_tie(state, me_id: str, move: str, root_scores: dict) -> str:
+    """Among moves whose score equals the best one, prefer the nearest food, then the centre."""
+    if len(root_scores) < 2 or move not in root_scores:
+        return move
+    best = root_scores[move]
+    tied = [m for m, v in root_scores.items() if v >= best - TIE_EPS]
+    if len(tied) < 2:
+        return move
+    w = state.width
+    head = state.get(me_id).head
+    hx, hy = head % w, head // w
+    cx, cy = (w - 1) / 2, (state.height - 1) / 2
+    food = [(f % w, f // w) for f in state.food]
+
+    def key(m):
+        dx, dy = _DELTAS[m]
+        x, y = hx + dx, hy + dy
+        fd = min((abs(x - fx) + abs(y - fy) for fx, fy in food), default=0)
+        return (fd, abs(x - cx) + abs(y - cy), m != move)
+
+    return min(tied, key=key)
+
+
 def choose_move(game_state: dict, budget_ms: int | None = None, verbose: bool = True, weights=None) -> dict:
     try:
         return _choose_move(game_state, budget_ms, verbose, weights)
@@ -92,6 +119,8 @@ def _choose_move(game_state: dict, budget_ms: int | None, verbose: bool, weights
                             max_adversaries=int(weights.max_adversaries))
         move = searcher.best_move()
         depth, nodes, root_scores = searcher.depth_reached, searcher.nodes, searcher.root_scores
+    if weights.tie_food and len(state.snakes) > 2:
+        move = break_tie(state, me_id, move, root_scores)
     elapsed = (time.perf_counter() - started) * 1000
     if adaptive:
         timing.record_compute(game_state, elapsed)

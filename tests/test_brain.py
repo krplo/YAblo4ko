@@ -96,3 +96,15 @@ class DecisionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BreakTieTest(unittest.TestCase):
+    def test_prefers_food_among_equal_scores(self):
+        from snake.brain import break_tie
+        from snake.game import parse
+        gs = game(snake_json("me", [(5, 5), (5, 4), (5, 3)]),
+                  [snake_json("a", [(0, 0), (0, 1), (0, 2)]), snake_json("b", [(10, 10), (10, 9), (10, 8)])],
+                  food=[(8, 5)])
+        state, me = parse(gs)
+        self.assertEqual(break_tie(state, me, "left", {"left": -5.0, "right": -5.0, "up": -9.0}), "right")
+        self.assertEqual(break_tie(state, me, "left", {"left": -5.0, "right": -7.0}), "left")

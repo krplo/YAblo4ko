@@ -27,3 +27,5 @@ description: What was tried in the Battlesnake evaluation/search and how it scor
 - Same move/score as no-table at fixed depth (46/46 arena positions); 2.3x fewer nodes; 4p depth @100ms 7.2 -> 7.75.
 - Sim vs published (rivals 2.5-4x time): underdog 0.81 vs 0.65, 2v2 team 108 vs 94, duel 44% vs 40%.
 - Python has no table: parity tests must force tt=0.
+- Root tie-break (tie_food, brain.py, 3+ snakes): paranoid search gives exactly equal root scores on ~38% of 4p turns; picking nearest food then centre among ties: underdog 0.76 vs 0.68, 2v2 108 vs 100. Adopted 2026-12-10.
+- "Max food priority" at user's request (food_always 5-10, eat_now 220-300, food_grow 12-16): 4p no better than tie-break alone, 2v2 92 vs 100 (strong), duels 38-42% vs 53% (food_always hurts duels). Not adopted.

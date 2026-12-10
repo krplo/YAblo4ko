@@ -103,6 +103,9 @@ class Weights:
     # and remaining depth reached by a different move order is not searched again).
     # The Python search ignores it; tests compare C with tt=0 against Python.
     tt = 1
+    # 3+ snakes: when several root moves have exactly the same search score (the
+    # paranoid worst case often ties), take the one closer to food, then to the centre.
+    tie_food = 1
     # The two closest adversaries within this distance move jointly (they can pinch us).
     joint_radius = 3
     # 3+ snakes: search bonus for each food we eat, eat_now * eat_decay**ply, so
