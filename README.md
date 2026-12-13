@@ -1,5 +1,7 @@
 # 🍎 YAblo4ko
 
+**English** · [По-русски](README.ru.md)
+
 A Battlesnake that plays the Standard rules by **search**, not by hand-written rules of thumb: it plays out its own death and the opponents' replies several turns ahead, and picks the line that survives longest.
 
 Live profile: [arena.battlesnake.com — YAblo4ko](https://arena.battlesnake.com/battlesnakes/2058f50b-697c-4468-951f-1974f0f401d2/profile)
