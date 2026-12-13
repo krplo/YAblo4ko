@@ -1,302 +1,302 @@
 # 🍎 YAblo4ko
 
-**English** · [По-русски](README.ru.md)
+[English version](README.en.md) · **По-русски**
 
-A Battlesnake that plays the Standard rules by **search**, not by hand-written rules of thumb: it plays out its own death and the opponents' replies several turns ahead, and picks the line that survives longest.
+Battlesnake, который играет в Standard **поиском**, а не набором эвристик: он разыгрывает свою смерть и ответы соперников на несколько ходов вперёд и выбирает линию, в которой живёт дольше всех.
 
-Live profile: [arena.battlesnake.com — YAblo4ko](https://arena.battlesnake.com/battlesnakes/2058f50b-697c-4468-951f-1974f0f401d2/profile)
+Живой профиль: [arena.battlesnake.com — YAblo4ko](https://arena.battlesnake.com/battlesnakes/2058f50b-697c-4468-951f-1974f0f401d2/profile)
 
-It was written for a friendly tournament — four rounds of 4-snake games (2v2 squads, placement scored 2/1/0/0) followed by 1v1 playoffs — so it is tuned for two different games at once: **outlast** everyone on a crowded board, and **win duels**.
+Змейка писалась под турнир — четыре раунда игр по четыре змеи (команды 2v2, места считаются 2/1/0/0), затем плей-офф 1v1, — поэтому она настроена сразу под две разные игры: **продержаться** на тесной доске и **выиграть дуэль**.
 
-## The short version
+## Коротко
 
-Six things decide how this snake plays:
+Игру решают шесть вещей:
 
-1. **It assumes the worst reply.** Every candidate move is answered by the opponent's most damaging move, not by a friendly one. A line that survives the worst answer survives anything.
-2. **Space is the currency, not food.** The board is split into "cells each snake reaches first" (a Voronoi by arrival turn, on bitboards). Being able to reach more of the board is worth more than a food pellet.
-3. **Its tail is an asset, and it knows it.** A body segment is a wall only until it slides away, so "chase your own tail" needs no special code — it is what the space model says is free.
-4. **It kills by closing exits.** Holding an opponent in a pocket with one or two ways out is worth more than a head-on, because a head-on into an equal snake is mutual suicide.
-5. **The edge is where snakes die.** Both in duels and in crowds it pays a real price for putting its head on the border — the wall takes away half of its options forever.
-6. **Depth beats tuning.** The same search compiled to C reaches roughly twice the depth, and that alone was worth more than every weight tweak ever measured here.
+1. **Она предполагает худший ответ.** Каждый наш ход встречает самый вредный ответ соперника, а не дружелюбный. Линия, которая выживает при худшем ответе, выживает при любом.
+2. **Валюта — пространство, а не еда.** Доска делится на «клетки, до которых каждая змея успевает первой» (Voronoi по номеру хода прибытия, на битбордах). Возможность достать больше доски дороже, чем одно яблоко.
+3. **Свой хвост — это ресурс, и она это знает.** Сегмент тела — стена только до тех пор, пока не сдвинется, поэтому «погоня за своим хвостом» не требует отдельного кода: это просто то, что модель пространства считает свободным.
+4. **Она убивает перекрытием выходов.** Держать соперника в кармане с одним-двумя выходами выгоднее, чем идти в лоб, потому что лобовая с равным — взаимное самоубийство.
+5. **Край доски — место, где змеи умирают.** И в дуэли, и в толпе она платит реальную цену за голову на границе: стена навсегда забирает половину вариантов.
+6. **Глубина важнее подкрутки весов.** Тот же поиск, скомпилированный в C, доходит примерно до вдвое большей глубины, и это дало больше, чем любая настройка весов, что здесь измерялась.
 
-Everything below is the detail behind those six sentences, with the self-play numbers that put each default in place.
+Дальше — детали за этими шестью фразами, с цифрами самообучения, из которых выросли текущие значения по умолчанию.
 
-## Strategy, idea by idea
+## Стратегия, идея за идеей
 
-### 1. Assume the worst reply
+### 1. Предполагать худший ответ
 
-`snake/search.py` — iterative-deepening **paranoid alpha-beta**. Our snake is the maximizer; the opponents are the minimizer and answer with the move that hurts us most. The word "paranoid" is the strategy: the snake never assumes a mistake by the enemy.
+`snake/search.py` — итеративно углубляемый **параноидальный альфа-бета**. Наша змея — максимизатор, соперники — минимизатор, они отвечают ходом, который бьёт нас сильнее всего. Слово «параноидальный» и есть стратегия: змейка никогда не рассчитывает на ошибку врага.
 
-Two refinements stop paranoia from turning into paralysis:
+Две поправки не дают паранойе превратиться в паралич:
 
-- **Who is searched.** Opponents within `adversary_radius` (8) cells, at most `max_adversaries` (2). The rest play a cheap deterministic policy — a safe step into the most open square, preferring adjacent food below 40 HP. Searching everyone made the snake shallow; two adversaries buy about one extra ply.
-- **Who conspires.** If two searched adversaries are both within `joint_radius` (3) cells they move *jointly* (their Cartesian product), because that pair really can pinch us. Further away, each is searched on its own while the others play their default move. Full joint paranoia in a 4-player game scored **0.62 pts/game**; this "pair pinches, crowd doesn't" version scored **0.88**.
+- **Кого ищем.** Соперников в радиусе `adversary_radius` (8) клеток, не больше `max_adversaries` (2). Остальные играют дешёвой детерминированной политикой — безопасный шаг в самую открытую клетку, с предпочтением соседней еды при HP ниже 40. Поиск всех делал змейку мелкой; два соперника покупают примерно один лишний полуход.
+- **Кто «сговаривается».** Если два искомых соперника оба ближе `joint_radius` (3) клеток, они ходят **совместно** (декартово произведение вариантов), потому что такая пара действительно может нас зажать. Дальше каждый ищется отдельно, остальные играют дефолт. Полная совместная паранойя в игре на четыре змеи давала **0.62 очка за игру**; версия «пара щиплет, толпа — нет» — **0.88**.
 
-The lesson is worth keeping: the danger in a 4-player game is one nearby snake and one opportunist, not a conspiracy of three.
+Вывод стоит запомнить: в игре на четыре змеи опасность — это одна близкая змея и один оппортунист, а не заговор троих.
 
-### 2. Space is the real currency
+### 2. Пространство — настоящая валюта
 
-`snake/evaluate.py::territory` — a simultaneous BFS from every head that returns how many cells each snake reaches first. Cells won by two snakes on the same turn go to the longer one; equal lengths make the cell contested and nobody expands through it.
+`snake/evaluate.py::territory` — одновременный BFS от каждой головы, который возвращает, сколько клеток каждая змея успевает первой. Клетка, до которой две змеи доходят за один ход, достаётся длиннейшей; при равной длине клетка спорная, и через неё не расширяется никто.
 
-That number drives almost everything: own space is rewarded, space below our own length is a **trap**, opponents' space is penalized, teammates' existence is worth `800`. The space term is the single most expensive weight (`space = 6.0` per cell), and it earns it — `space 6 / opp_space 4 / contested_food 1.5` together was worth **+0.2 pts/game** as the underdog against three stronger copies, and stayed neutral in equal games.
+Почти всё считается от этого числа: своё пространство поощряется, пространство меньше собственной длины — это **ловушка**, чужое пространство штрафуется, существование союзника стоит `800`. Пространство — самый дорогой вес (`space = 6.0` за клетку), и он это заслужил: `space 6 / opp_space 4 / contested_food 1.5` вместе дали **+0.2 очка за игру** в роли андердога против трёх усиленных копий и остались нейтральными в равных играх.
 
-There is one more trick in the model that matters more than the weights: **stalling**. A snake that already owns `d` cells could have wasted `d` turns inside them, so from turn `d` on it expands from its whole area instead of just the frontier. Without that, a coiled snake looks trapped in its own spiral; with it, it can legitimately reach the body cells that will be freed behind it.
+Но в модели есть приём важнее весов: **выжидание**. Змея, которая уже владеет `d` клетками, могла бы потратить `d` ходов внутри них — значит, с хода `d` она расширяется из всей своей области, а не только с фронта. Без этого свернувшаяся змея выглядит запертой в собственной спирали; с этим она законно дотягивается до клеток тела, которые освободятся у неё за спиной.
 
-### 3. The tail is not a wall
+### 3. Хвост — не стена
 
-Dead ends are the most common way a Battlesnake kills itself, and the usual fix is a special case ("if the head can reach the tail, the move is safe"). Here it is not a special case at all: the space model gives every body segment a free-at-turn counter, so the tail cell is simply free in a few turns. A move into the tail is a move into space that is about to open.
+Тупики — самый частый способ, которым Battlesnake убивает себя, и обычное лечение — частный случай («если голова достаёт до хвоста, ход безопасен»). Здесь это не частный случай вовсе: модель пространства ведёт для каждого сегмента счётчик «когда освободится», и клетка хвоста просто свободна через несколько ходов. Ход в хвост — это ход в пространство, которое вот-вот откроется.
 
-The cost of getting this wrong was measured the other way round: "assume snakes next to food will grow next turn" (making bodies free one turn later) **lost duels ~33% vs 67%** against the version without it, and was deleted.
+Цена ошибки измерена с другой стороны: допущение «змея рядом с едой на следующем ходу вырастет» (то есть тело освобождается на ход позже) **проиграло дуэли ~33% против 67%** версии без него и было удалено.
 
-### 4. Never crawl into a room smaller than yourself
+### 4. Не заползать в комнату меньше себя
 
-If the space a move leads into is smaller than our own length, we will eventually fill it and die. That is the `trapped = 60` penalty per missing cell, and it is aggressive on purpose: it is the difference between "safe this turn" and "alive in ten turns".
+Если пространство, в которое ведёт ход, меньше нашей длины, мы в итоге его заполним и умрём. Это штраф `trapped = 60` за каждую недостающую клетку, и он намеренно злой: это разница между «безопасно на этот ход» и «жива через десять ходов».
 
-Its mirror is the tail check: if our own tail is **not** reachable inside that space while the space is less than twice our length, the pocket is a coffin and costs `tail_unreachable = 120` on top. The search sees tactical traps a few plies deep; this term sees the ones beyond its horizon.
+Зеркало этого — проверка хвоста: если собственный хвост **не** достаётся внутри того же пространства, а само пространство меньше удвоенной длины, карман — гроб, и сверху идёт `tail_unreachable = 120`. Тактика на несколько ходов видна поиску; то, что за его горизонтом, видит этот член.
 
-### 5. Kill by closing exits, not by head-on
+### 5. Убивать перекрытием выходов, а не лобовой
 
-Head-to-head is decided by length: longer survives, equal kills both. So for a snake that is often not the longest, head-on is a bad trade, and the interesting question becomes **how many ways out the opponent's head has left**. `squeeze = 30` rewards every missing exit below three, which pushes the search into positions that look, from the outside, like a snake being quietly herded into a corner.
+Лобовая решается длиной: длиннейшая выживает, равные убивают друг друга. Для змеи, которая часто не самая длинная, лобовая — плохая сделка, и интересный вопрос превращается в **сколько выходов осталось у головы соперника**. `squeeze = 30` награждает каждый недостающий выход ниже трёх и толкает поиск в позиции, которые со стороны выглядят как тихое загоняние змеи в угол.
 
-`squeeze` alone won **45% vs 37%** of duels and it is one of the three terms that make up the best-tested combination here (`center_pull 15 + edge_multi 40 + squeeze 30`: **0.77 vs 0.68/0.76** as the underdog, **107 vs 97/93** in 2v2). The same idea applies to food: `no_trade` teaches the search that an equal-length adversary will not step onto the food we are stepping onto, because that is mutual death. On the arena the rival took such cells 19% of the time while we took 1% — we were giving away every equally-near pellet for free.
+`squeeze` сам по себе выиграл **45% против 37%** дуэлей и входит в тройку лучших проверенных настроек (`center_pull 15 + edge_multi 40 + squeeze 30`: **0.77 против 0.68/0.76** в роли андердога, **107 против 97/93** в 2v2). Та же идея работает с едой: `no_trade` учит поиск, что равный по длине соперник не полезет на еду, на которую лезем мы, потому что это взаимная смерть. На арене соперник брал такие клетки в 19% случаев, а мы — в 1%, то есть раздавали бесплатно каждое равноудалённое яблоко.
 
-### 6. The edge is where snakes die
+### 6. Край доски — место, где змеи умирают
 
-Analysis of the games that were lost to the strongest arena rival: in **22 of 28** deaths our head was on the board edge in the last five turns, and the usual pattern was one longer snake running parallel and sealing us against the wall. A wall only removes options; a wall plus a longer snake removes all of them.
+Разбор проигранных игр с сильнейшим аренным соперником: в **22 из 28** смертей наша голова в последние пять ходов стояла на краю, и типичный рисунок — одна длинная змея идёт параллельно и прижимает нас к стене. Стена просто отнимает варианты; стена плюс длинная змея отнимают все.
 
-So the edge has its own price, and it is mode-specific:
+Поэтому у края своя цена, и она зависит от режима:
 
-- **Duels** (`duel_edge = 40`, and `duel_edge_opp = 0.5` credited for pushing the opponent there): **56–59%** of duels won over ~270 games versus no penalty; 150 was too much and lost. The opponent being on the edge is worth half of what our own edge costs.
-- **Crowds** (`edge_multi = 40`): worth keeping together with the centre pull below — alone, centre and edge without `squeeze` actually lost the underdog test (**0.62**).
+- **Дуэли** (`duel_edge = 40`, плюс `duel_edge_opp = 0.5` за выталкивание соперника туда): **56–59%** выигранных дуэлей на ~270 играх против нуля; 150 оказалось слишком много и проигрывало. Чужой край стоит вдвое дешевле своего.
+- **Толпа** (`edge_multi = 40`): держится вместе с тягой к центру — сама по себе связка «центр и край» без `squeeze` тест андердога **проигрывала** (**0.62**).
 
-### 7. In a crowd: grow, and eat now
+### 7. В толпе: расти и есть сразу
 
-A 4-player board punishes the small snake twice: it loses every head-to-head on contact and it gets pushed out of space. Two quirks of search-based snakes had to be fixed to grow properly:
+Доска на четыре змеи наказывает маленькую дважды: она проигрывает каждую лобовую при контакте и её выдавливают из пространства. Чтобы расти нормально, пришлось исправить две особенности поисковых змей:
 
-- **Eating was being deferred.** A static evaluation cannot tell "eat this turn" from "eat in three turns", and an early leaf-health reward actively preferred eating late — the snake circled food until it starved. Fix: a search-level bonus for growth, `eat_now * eat_decay ** ply` (`150`, `0.7`), so the same pellet eaten sooner scores higher. With `grow_abs = 60` per segment (capped at 20) this moved **247 vs 185 team points** over 144 games; 100 per segment was too much.
-- **Its length lead was being capped too early.** `length_lead` is capped at 3 because being 8 longer than a doomed opponent is not 8 times safer. But that cap also told a *short* snake that catching up was pointless. Hence the separate `grow_target = 8` pull for crowded games, and a much wider "how far behind is acceptable" cap in duels (below).
+- **Еда откладывалась.** Статическая оценка не отличает «съесть сейчас» от «съесть через три хода», а ранняя награда за здоровье в листе вообще предпочитала есть **позже** — змейка кружила вокруг еды, пока не умирала от голода. Лечение: бонус на уровне поиска за рост, `eat_now * eat_decay ** ply` (`150`, `0.7`), — то же яблоко, съеденное раньше, стоит дороже. Вместе с `grow_abs = 60` за сегмент (но не больше 20) это дало **247 против 185 командных очков** на 144 играх; 100 за сегмент — уже перебор.
+- **Отрыв по длине обрезался слишком рано.** `length_lead` ограничен тремя, потому что быть на 8 длиннее обречённого соперника не в 8 раз безопаснее. Но тот же лимит говорил **короткой** змее, что догонять бессмысленно. Отсюда отдельная тяга к длине 8 для игр толпой (`grow_target`) и куда более широкий лимит «насколько можно отставать» в дуэлях (ниже).
 
-The crowd also gets a positional pull: `center_pull = 15` for the first `center_turns = 30` turns. It is there for a concrete reason — the strongest public snake opens to the centre, eats about twice as often as we did early, and wins by being two cells closer to every pellet's spawn area.
+У толпы есть и позиционная тяга: `center_pull = 15` первые `center_turns = 30` ходов. Причина конкретная — сильнейшая публичная змея открывается в центр, ест примерно вдвое чаще нас на старте и выигрывает тем, что стоит на две клетки ближе к любой точке появления еды.
 
-### 8. Duels are a different game
+### 8. Дуэль — другая игра
 
-A 1v1 is a pure space fight: no third snake to profit from a mutual head-on, no crowd to hide in, and a longer enemy can seal you against a wall in a way that is deeper than the search horizon. So a duel gets its own constants:
+1v1 — чистая борьба за пространство: нет третьей змеи, которая выиграет от взаимной лобовой, негде спрятаться в толпе, а длинный враг прижимает к стене так, что это глубже горизонта поиска. Поэтому у дуэли свои константы:
 
-| Term | Crowd | Duel | Why |
+| Член | Толпа | Дуэль | Почему |
 |:---|:---:|:---:|:---|
-| `opp_trapped` | 250 | **700** | a trapped opponent in a duel is the whole game |
-| `length_behind_cap` | 5 | **20** | with 5 the snake stopped eating at 6 behind and lost to a snake twice its length; 20 won **56% of 176 duels** |
-| `duel_edge` | — | **40** | survive being sealed against the wall |
-| `opp_space` | 4.0 | 4.0 | in a duel the opponent's space *is* our loss |
+| `opp_trapped` | 250 | **700** | запертый соперник в дуэли — это вся игра |
+| `length_behind_cap` | 5 | **20** | с 5 змея переставала есть, отставая на 6, и проигрывала вдвое длиннейшей; 20 выиграло **56% из 176 дуэлей** |
+| `duel_edge` | — | **40** | выжить, когда тебя прижали к стене |
+| `opp_space` | 4.0 | 4.0 | в дуэли чужое пространство и есть наш проигрыш |
 
-The same cap that helps a duel hurts a crowd: `length_behind_cap 20` in 4-player games scored **0.70/0.64** against **0.80/0.86** for 5. One number, two games, opposite answers — which is why the mode is checked explicitly.
+Тот же лимит, что помогает дуэли, вредит толпе: `length_behind_cap 20` в играх на четыре змеи дал **0.70/0.64** против **0.80/0.86** у пятёрки. Одно число, две игры, противоположные ответы — поэтому режим проверяется явно.
 
-### 9. Depth beats tuning
+### 9. Глубина важнее подкрутки
 
-Almost every weight in `Weights` carries a comment with the measurement behind it, and the honest summary of that log is: **search depth matters more than any of them.** Compiling the same search to C (`snake/engine.c`) gave roughly a hundred times more nodes — 4-player depth 3 → 6, duel depth 6 → 11 — and, at an equal time budget, **1.02 vs 0.48 pts/game** in 4-player games and **79%** of duels against the Python version.
+Почти у каждого веса в `Weights` есть комментарий с замером за ним, и честный итог этого журнала такой: **глубина поиска важнее любого из них.** Компиляция того же поиска в C (`snake/engine.c`) дала примерно в сто раз больше узлов — глубина в 4-плотере 3 → 6, в дуэли 6 → 11, — и при равном бюджете времени **1.02 против 0.48 очка за игру** в играх на четыре змеи и **79%** дуэлей против питоновской версии.
 
-The transposition table (`tt`, C only) is the next step on the same axis: same moves, same scores at a fixed depth (46 of 46 arena positions), **2.3× fewer nodes**, 4-player depth 7.2 → 7.75 at 100 ms, and **0.81 vs 0.65** as the underdog.
+Следующий шаг по той же оси — таблица транспозиций (`tt`, только в C): те же ходы и те же оценки на фиксированной глубине (46 из 46 аренных позиций), **в 2.3 раза меньше узлов**, глубина в 4-плотере 7.2 → 7.75 при 100 мс и **0.81 против 0.65** в роли андердога.
 
-Weights are still where the strategy lives, but they are the fine adjustment, not the engine of improvement.
+Веса по-прежнему то место, где живёт стратегия, но это тонкая настройка, а не двигатель прогресса.
 
-### 10. Never time out, never crash
+### 10. Не таймаутить и не падать
 
-Two failures lose more games than any bad evaluation:
+Две вещи проигрывают больше игр, чем любая плохая оценка:
 
-- **A crash.** `brain.choose_move` catches everything, prints the traceback and returns a safe move computed straight from the raw JSON (the adjacent square with the most free neighbours). A missed deadline is usually fatal; a mediocre legal move usually is not.
-- **A missed deadline.** A move that arrives after the game's timeout makes the engine repeat our previous move, which in a snake game is often a wall. Hence the adaptive budget below — the snake deliberately thinks *less* than it could.
+- **Падение.** `brain.choose_move` ловит всё, печатает трейсбек и возвращает безопасный ход, посчитанный прямо из сырого JSON (соседняя клетка с наибольшим числом свободных соседей). Пропущенный дедлайн обычно фатален; посредственный легальный ход — обычно нет.
+- **Пропущенный дедлайн.** Ход, пришедший после таймаута игры, заставляет движок повторить наш предыдущий ход, а в змейке это часто стена. Отсюда адаптивный бюджет ниже — змейка намеренно думает **меньше**, чем могла бы.
 
-And one more, because paranoid scores tie a lot: on **~38% of 4-player turns** the best and second-best moves have exactly the same search score (the worst-case reply flattens the differences). Picking among ties by nearest food, then nearest centre (`tie_food`) was worth **0.76 vs 0.68** as the underdog and **108 vs 100** in 2v2 — cheap, and it fixed a real blind spot.
+И ещё одно, потому что параноидальные оценки часто совпадают: на **~38% ходов в 4-плотере** у лучшего и второго хода ровно одинаковая оценка (худший ответ сглаживает разницу). Выбор среди равных по ближайшей еде, затем по близости к центру (`tie_food`) дал **0.76 против 0.68** в роли андердога и **108 против 100** в 2v2 — дёшево и закрывает реальную слепую зону.
 
-### 11. What lost and got switched off
+### 11. Что проиграло и выключено
 
-Kept as `0.0`-weight switches in `Weights` so they can be re-tested without a rewrite:
+Оставлено переключателями с весом `0.0` в `Weights`, чтобы можно было перепроверить без переписывания:
 
-| Idea | Result |
+| Идея | Результат |
 |:---|:---|
-| `food_deny` — reward keeping opponents away from food | won in self-play (0.76 vs 0.62) but made the snake **less hungry than the rival** on the arena |
-| "max food priority" (`food_always`, `eat_now` 220–300) | no gain in 4-player, **duels 38–42% vs 53%** |
-| `h2h_danger = 400` — panic about equal heads | lost badly, **0.58 vs 0.92** |
-| `self_squeeze` — penalize our own low exits | neutral (0.64–0.69 underdog) |
-| leaf health reward | made the snake eat **later**, i.e. circle food |
-| assuming snakes next to food grow | lost duels **33% vs 67%** |
-| `center_nofood`, `food_always` in crowds | neutral or worse |
+| `food_deny` — награда за то, чтобы держать соперников подальше от еды | выигрывала в самообучении (0.76 против 0.62), но на арене змейка оказывалась **менее голодной, чем соперник** |
+| «максимальный приоритет еды» (`food_always`, `eat_now` 220–300) | в 4-плотере без выигрыша, **дуэли 38–42% против 53%** |
+| `h2h_danger = 400` — паника из-за равных голов | проиграла крупно, **0.58 против 0.92** |
+| `self_squeeze` — штраф за собственные малочисленные выходы | нейтрально (0.64–0.69 у андердога) |
+| награда за здоровье в листе | заставляла есть **позже**, то есть кружить вокруг еды |
+| допущение, что змея рядом с едой растёт | проиграло дуэли **33% против 67%** |
+| `center_nofood`, `food_always` в толпе | нейтрально или хуже |
 
-The pattern: self-play rewards appearing clever, the arena rewards eating and not dying. Changes that touch positioning are re-checked in real games, never accepted on simulator numbers alone.
+Закономерность: самообучение награждает за то, чтобы выглядеть умно, арена — за то, чтобы есть и не умирать. Изменения, которые трогают позиционирование, перепроверяются в настоящих играх и никогда не принимаются по цифрам симулятора.
 
-## How a move is decided
+## Как принимается ход
 
 ```mermaid
 flowchart LR
-    A[/POST /move/] --> B[parse board<br/>into ints]
-    B --> C[plan time budget<br/>from you.latency]
-    C --> D{C engine<br/>loaded?}
-    D -- yes --> E[alpha-beta in C]
-    D -- no --> F[alpha-beta in Python]
-    E --> G[tie-break<br/>equal root scores]
+    A[/POST /move/] --> B[разбор доски<br/>в целые числа]
+    B --> C[бюджет времени<br/>из you.latency]
+    C --> D{C-движок<br/>загружен?}
+    D -- да --> E[альфа-бета на C]
+    D -- нет --> F[альфа-бета на Python]
+    E --> G[разрешение ничьих<br/>по корневым оценкам]
     F --> G
     G --> H[/{"move": dir}/]
-    B -.->|any exception| X[fallback: most<br/>open neighbour]
+    B -.->|любое исключение| X[fallback: самый<br/>открытый сосед]
 ```
 
-1. `server.py` exposes the four API endpoints (`/`, `/start`, `/move`, `/end`) with Flask; the handlers live in `main.py`.
-2. `game.parse` flattens the JSON into integers (`cell = y * width + x`, y grows upward like the API), so the hot loops work on ints and bitmasks rather than dicts.
-3. `timing.plan_budget` turns the engine-reported `you.latency` into a think budget (see [Adaptive think time](#adaptive-think-time)).
-4. The search runs in the [C engine](#the-c-engine) or in Python.
-5. Among moves within `0.5` of the best root score, `break_tie` prefers the one closer to food, then closer to the centre (3+ snake games only).
+1. `server.py` поднимает четыре эндпоинта (`/`, `/start`, `/move`, `/end`) на Flask; сами обработчики — в `main.py`.
+2. `game.parse` сплющивает JSON в целые числа (`cell = y * width + x`, y растёт вверх, как в API), чтобы горячие циклы работали на числах и битмасках, а не на словарях.
+3. `timing.plan_budget` превращает сообщённый движком `you.latency` в бюджет на размышление (см. [Адаптивный бюджет времени](#адаптивный-бюджет-времени)).
+4. Поиск идёт в [C-движке](#c-движок) или на Python.
+5. Среди ходов, отличающихся от лучшего корневого результата меньше чем на `0.5`, `break_tie` предпочитает ближайший к еде, затем к центру (только в играх от трёх змей).
 
-## The search
+## Поиск
 
-`snake/search.py`, in the details that matter:
+`snake/search.py`, важные детали:
 
-- **Rules, not heuristics.** Every ply is resolved by `game.step`, the exact Standard implementation, so head-to-head, tail vacating, food growth and health loss are all real. The simulator uses the same function, so the search cannot drift away from the rules it is judged by.
-- **Time, not depth.** The loop deepens 1, 2, 3… plies until the deadline (`max_depth` 30 is a ceiling). The clock is checked every 16 nodes; a `Timeout` aborts the unfinished iteration and the move from the last *completed* depth is played.
-- **Ordering.** The root order and a `best_reply` map (position → best move) persist between iterations, so alpha-beta cuts early.
-- **Stopping early.** A forced win (`>= WIN/2`) or a position where every move loses (`<= LOSS/2`) cannot be improved by going deeper.
-- **Terminal values.** `WIN = 10_000_000`, `LOSS = -10_000_000`, each ply of delay worth `1000` in the right direction — winning sooner beats winning later. Losing after having killed opponents adds `100 * PLY_BONUS` per corpse, which is exactly what placement scoring rewards: second place pays.
+- **Правила, а не эвристики.** Каждый полуход разыгрывается функцией `game.step`, точной реализацией Standard, поэтому лобовая, освобождение хвоста, рост от еды и потеря здоровья — настоящие. Симулятор использует ту же функцию, так что поиск не может разойтись с правилами, по которым его судят.
+- **Время, а не глубина.** Цикл углубляется на 1, 2, 3… полухода до дедлайна (`max_depth` 30 — потолок). Часы проверяются каждые 16 узлов; `Timeout` обрывает незаконченную итерацию, и играется ход с последней **завершённой** глубины.
+- **Упорядочивание.** Корневой порядок и карта `best_reply` (позиция → лучший ход) живут между итерациями, поэтому альфа-бета отсекает рано.
+- **Ранний выход.** Форсированная победа (`>= WIN/2`) или позиция, где проигрывают все ходы (`<= LOSS/2`), углублением не улучшаются.
+- **Терминальные значения.** `WIN = 10_000_000`, `LOSS = -10_000_000`, каждый полуход задержки стоит `1000` в нужную сторону — выиграть скорее лучше, чем выиграть позже. Проигрыш после убийства соперников добавляет `100 * PLY_BONUS` за труп, и это ровно то, что поощряет подсчёт мест: второе место приносит очки.
 
-## The evaluation
+## Оценка
 
-`snake/evaluate.py` — one static score from the maximizing snake's point of view. Every weight is a plain class attribute, so a variant is a subclass; the simulator accepts overrides from the command line.
+`snake/evaluate.py` — одна статическая оценка с точки зрения максимизирующей змеи. Каждый вес — обычный атрибут класса, поэтому вариант настройки это подкласс; симулятор принимает переопределения прямо из командной строки.
 
-| Group | Terms |
+| Группа | Члены |
 |:---|:---|
-| **Space** | own space (`space`), trap penalty below own length (`trapped`), unreachable own tail (`tail_unreachable`) |
-| **Opponents** | alive (`opp_alive`), their space (`opp_space`), our share of trapping them (`opp_trapped`), exits left at their head (`squeeze`), head-to-head at distance 2 (`h2h_danger` longer/equal, `h2h_threat` shorter) |
-| **Length** | lead over the longest opponent (`length_lead`), capped at +3 and at −5 / −20 (crowd / duel) |
-| **Food** | unreachable food (`starving`), distance when hungry (`food_hungry`) or when not clearly longest (`food_normal`), flat health term |
-| **Crowd** | growth target (`grow_target`, `size`), flat per-segment reward (`grow_abs`), centre pull (`center_pull`), edge penalty (`edge_multi`) |
-| **Duel** | separate space/trap weights, edge penalty and edge credit |
-| **Search** | `eat_now`/`eat_decay` (eat sooner), `joint_radius`, `adversary_radius`, `max_adversaries`, `tt`, `tie_food` |
+| **Пространство** | своё (`space`), штраф за ловушку меньше своей длины (`trapped`), недостижимый свой хвост (`tail_unreachable`) |
+| **Соперники** | жив (`opp_alive`), их пространство (`opp_space`), наша доля их заточения (`opp_trapped`), выходы у их головы (`squeeze`), лобовая на расстоянии 2 (`h2h_danger` при длиннейшем/равном, `h2h_threat` при коротком) |
+| **Длина** | отрыв от длиннейшего соперника (`length_lead`) с потолком +3 и полом −5 / −20 (толпа / дуэль) |
+| **Еда** | недостижимая еда (`starving`), расстояние при голоде (`food_hungry`) или когда мы не явно длиннейшие (`food_normal`), плоский член за здоровье |
+| **Толпа** | цель роста (`grow_target`, `size`), плоская награда за сегмент (`grow_abs`), тяга к центру (`center_pull`), штраф за край (`edge_multi`) |
+| **Дуэль** | отдельные веса пространства/ловушки, штраф за край и зачёт за чужой край |
+| **Поиск** | `eat_now`/`eat_decay` (есть раньше), `joint_radius`, `adversary_radius`, `max_adversaries`, `tt`, `tie_food` |
 
-Each constant has a comment with the measurement behind it ("3 → 0.68, 6 → 0.76, 10 → 0.57 pts/game", "won 56% of duels"). If you change one, change the comment with it.
+У каждой константы есть комментарий с замером за ней («3 → 0.68, 6 → 0.76, 10 → 0.57 очка за игру», «выиграла 56% дуэлей»). Меняешь значение — меняй и комментарий.
 
-## The C engine
+## C-движок
 
-`snake/engine.c` is a line-by-line port of `search.py` + `evaluate.py` + `game.step`, compiled on demand by `snake/cengine.py`:
+`snake/engine.c` — построчный порт `search.py` + `evaluate.py` + `game.step`, который `snake/cengine.py` собирает по требованию:
 
 ```
 cc -O2 -shared -fPIC -o _engine.so engine.c -lm
 ```
 
-It rebuilds when the source is newer, then returns exactly what the Python searcher would: `(move, depth, nodes, root_scores)`. Faster search means more plies in the same 200 ms, not a different snake. `tests/test_cengine.py` holds the port to that promise: `evaluate` and fixed-depth `search` must match the Python results.
+Библиотека пересобирается, если исходник новее, и возвращает ровно то же, что вернул бы питоновский поиск: `(move, depth, nodes, root_scores)`. Быстрый поиск значит больше полуходов за те же 200 мс, а не другую змею. `tests/test_cengine.py` держит порт в этом обещании: `evaluate` и поиск на фиксированной глубине обязаны совпадать с Python.
 
-Three constraints before touching either file:
+Три ограничения, прежде чем трогать оба файла:
 
-- **`engine.c` keeps its search state in globals**, so one library instance cannot serve two threads. `cengine.py` copies `_engine.so` to a uniquely named file per thread and `dlopen`s that (a distinct file means distinct globals), unlinking it right after loading. Unique names matter: thread idents are reused, and overwriting a still-mapped `.so` segfaults the process.
-- **No TLS, no pthread in `engine.c`.** The system `cc` may link a newer glibc than the Python interpreter, and TLS/pthread symbols then fail to load.
-- **Limits:** boards up to 128 cells, 8 snakes, body up to 100 segments; anything larger falls back to Python. `SNAKE_ENGINE=py` forces Python everywhere.
+- **`engine.c` держит состояние поиска в глобалах**, поэтому одна загруженная копия не может обслуживать два потока. `cengine.py` копирует `_engine.so` в файл с уникальным именем на каждый поток и делает `dlopen` его (разный файл — разные глобалы), удаляя файл сразу после загрузки. Уникальные имена важны: идентификаторы потоков переиспользуются, а перезапись ещё отображённой в память `.so` роняет процесс.
+- **Никакого TLS и pthread в `engine.c`.** Системный `cc` может слинковать более новую glibc, чем у интерпретатора Python, и тогда символы TLS/pthread не загрузятся.
+- **Лимиты:** доски до 128 клеток, 8 змей, тело до 100 сегментов; что больше — уходит на Python. `SNAKE_ENGINE=py` везде включает Python.
 
-## Adaptive think time
+## Адаптивный бюджет времени
 
-`snake/timing.py` — the engine reports, every turn, how long our previous `/move` took end to end (`you.latency`). We know how long we computed, so `latency - compute` is the network/proxy overhead actually paid. A short history of samples (per game and snake, in temp files, shared between gunicorn workers) gives a typical value and a worst recent one:
+`snake/timing.py` — движок каждый ход сообщает, сколько занял наш предыдущий `/move` от начала до конца (`you.latency`). Мы знаем, сколько считали, поэтому `latency - compute` — это накладные расходы сети и прокси, которые мы реально заплатили. Короткая история замеров (на игру и змею, в временных файлах, общая между воркерами gunicorn) даёт типичное значение и худшее недавнее:
 
 ```python
 budget = max(MIN_THINK_MS, min(
-    MAX_THINK_MS,                     # never think longer than this
-    TARGET_LATENCY_MS - typical,      # keep total latency steady
-    timeout - SAFETY_MS - high,       # never risk a timeout
+    MAX_THINK_MS,                     # никогда не думать дольше
+    TARGET_LATENCY_MS - typical,      # держать общую задержку ровной
+    timeout - SAFETY_MS - high,       # никогда не рисковать таймаутом
 ))
 ```
 
-| Variable | Default | Meaning |
+| Переменная | По умолчанию | Смысл |
 |:---|:---:|:---|
-| `TARGET_LATENCY_MS` | `330` | total response time to aim for |
-| `MAX_THINK_MS` | `210` | hard cap on our own compute |
-| `MIN_THINK_MS` | `30` | never search less than this |
-| `SAFETY_MS` | `80` | margin kept from the game timeout |
-| `DEFAULT_OVERHEAD_MS` | `200` | assumed overhead on the first turn |
-| `TIMEOUT_OVERHEAD_MS` | `300` | assumed overhead after a timeout |
-| `SNAKE_ENGINE` | `c` | `py` disables the C engine |
-| `PORT` | `8000` | HTTP port |
+| `TARGET_LATENCY_MS` | `330` | общая задержка ответа, к которой стремимся |
+| `MAX_THINK_MS` | `210` | жёсткий потолок на собственные вычисления |
+| `MIN_THINK_MS` | `30` | меньше этого не искать |
+| `SAFETY_MS` | `80` | запас от таймаута игры |
+| `DEFAULT_OVERHEAD_MS` | `200` | предполагаемые расходы на первом ходу |
+| `TIMEOUT_OVERHEAD_MS` | `300` | предполагаемые расходы после таймаута |
+| `SNAKE_ENGINE` | `c` | `py` выключает C-движок |
+| `PORT` | `8000` | HTTP-порт |
 
-A timed-out turn is recorded as a large overhead, which keeps the snake conservative for a few turns.
+Пропущенный по времени ход записывается как большой overhead, и змейка несколько ходов остаётся осторожной.
 
-## The rules implementation
+## Реализация правил
 
-`snake/game.py` — one turn of Standard, in the order the engine applies it:
+`snake/game.py` — один ход Standard, в том порядке, в котором его применяет движок:
 
-1. every snake moves, loses 1 HP, and a snake landing on food heals to 100 and grows — the doubled cell is the new tail, so the tail does **not** vacate this turn (a "stacked tail" is detected by `body[-1] == body[-2]`);
-2. food respawns (simulator only, official behaviour: minimum 1 food, 15% chance per turn for another);
-3. eliminations: out of health and out of bounds first, then body collisions, then head-to-head — a longer or equal head kills the shorter one, equal heads kill both. Applying them in this order is what makes two dying snakes head-to-head come out right.
+1. все змеи двигаются, теряют 1 HP, а попавшая на еду лечится до 100 и растёт — удвоенная клетка становится новым хвостом, поэтому хвост **не** освобождается на этом ходу («стопка» хвоста определяется как `body[-1] == body[-2]`);
+2. еда появляется заново (только в симуляторе, по официальному поведению: минимум 1 еда, 15% шанс на ещё одну за ход);
+3. устранение: сначала здоровье и выход за границы, затем столкновения с телами, затем лобовые — длинная или равная голова убивает короткую, равные головы убивают обе. Именно этот порядок даёт правильный исход, когда две умирающие змеи идут в лоб.
 
-`blocked_cells` marks the cells certainly occupied next turn; a tail that will move is *not* blocked, which is the whole "move into your own tail" trick.
+`blocked_cells` помечает клетки, точно занятые на следующем ходу; хвост, который сдвинется, **не** блокирован — в этом весь трюк «ход в свой хвост».
 
-## Local simulator
+## Локальный симулятор
 
-`simulate.py` plays whole games between bots through the same JSON the server receives and scores them like the tournament (1st = 2 points, 2nd = 1, simultaneous deaths share the average). It runs on all cores.
+`simulate.py` играет целые партии между ботами через тот же JSON, который получает сервер, и считает их как турнир (1-е место — 2 очка, 2-е — 1, одновременные смерти делят среднее). Работает на всех ядрах.
 
 ```sh
-python simulate.py --snakes ours,ours,greedy,greedy --games 40   # 4-player
-python simulate.py --snakes ours,greedy --games 40               # duels
+python simulate.py --snakes ours,ours,greedy,greedy --games 40   # 4 змеи
+python simulate.py --snakes ours,greedy --games 40               # дуэли
 python simulate.py --snakes ours,ours --games 20 --budget-ms 100
 ```
 
-Slots can be more than bot names:
+Слот — это не только имя бота:
 
-| Slot syntax | Meaning |
+| Синтаксис слота | Смысл |
 |:---|:---|
-| `ours` | this snake |
-| `ours:space=5;opp_space=2` | the same snake with `Weights` overridden (any attribute) |
-| `greedy`, `random` | reference bots from `snake/bots.py` |
-| `pkg:snake_v1` | another version of the snake, imported as a module (`--extra-path DIR`) |
-| `anything@80` | that bot thinking 80 ms per move |
+| `ours` | эта змея |
+| `ours:space=5;opp_space=2` | та же змея с переопределением `Weights` (любой атрибут) |
+| `greedy`, `random` | эталонные боты из `snake/bots.py` |
+| `pkg:snake_v1` | другая версия змеи, импортируемая как модуль (`--extra-path DIR`) |
+| `что угодно@80` | этот бот, думающий 80 мс на ход |
 
-The underdog test — one weak copy against three strong ones — is `ours@20,pkg:X@80,pkg:X@80,pkg:X@80`, and it is the test that matters most, because on the arena we are the underdog: the snake is given less depth than its rivals while games are running concurrently.
+Тест андердога — одна слабая копия против трёх сильных — это `ours@20,pkg:X@80,pkg:X@80,pkg:X@80`, и он важнее всех прочих, потому что на арене мы и есть андердог: змейке достаётся меньше глубины, чем соперникам, пока игры идут параллельно.
 
-Self-play is a filter, not a proof. It cannot imitate a specific opponent, and more than one idea that won there lost in real games (see [What lost](#11-what-lost-and-got-switched-off)). Differences under ~10% need 100+ games to be real; 28-game runs measure noise.
+Самообучение — фильтр, а не доказательство. Оно не умеет изображать конкретного соперника, и не одна идея, выигравшая там, проиграла в настоящих играх (см. [Что проиграло](#11-что-проиграло-и-выключено)). Различия меньше ~10% требуют 100+ игр, чтобы быть настоящими; прогоны на 28 игр измеряют шум.
 
-## Tests
+## Тесты
 
 ```sh
 python -m unittest discover tests
 ```
 
-- `test_brain.py` — avoids walls, longer heads and dead-end pockets; takes food when starving; attacks a shorter snake in a corridor; sees a third nearby snake; breaks ties towards food; returns a safe move on a broken request.
-- `test_cengine.py` — C and Python evaluation and fixed-depth search agree; threads get independent engines; the transposition table does not change results.
-- `test_timing.py` — fast network gets the full budget, slow network shrinks it below the timeout, a timeout sample forces the minimum.
+- `test_brain.py` — обходит стены, длинные головы и тупиковые карманы; ест при голоде; атакует короткую змею в коридоре; видит третью змею рядом; разрешает ничьи в пользу еды; возвращает безопасный ход на сломанном запросе.
+- `test_cengine.py` — оценки и поиск на фиксированной глубине в C и Python совпадают; потоки получают независимые движки; таблица транспозиций не меняет результат.
+- `test_timing.py` — быстрая сеть получает полный бюджет, медленная ужимает его ниже таймаута, замер таймаута включает минимум.
 
-## Running it
+## Запуск
 
 ```sh
 pip install -r requirements.txt
 python main.py                  # http://0.0.0.0:8000
-gunicorn -k gthread wsgi:app    # production
+gunicorn -k gthread wsgi:app    # продакшн
 ```
 
-Check that it answers:
+Проверить, что отвечает:
 
 ```sh
 curl localhost:8000/
 # {"apiversion":"1","author":"krplo","color":"#9ED8FF","head":"beluga","tail":"round-bum","version":"1.0.0"}
 ```
 
-Play against it locally with the [Battlesnake CLI](https://github.com/BattlesnakeOfficial/rules/tree/main/cli):
+Сыграть против неё локально через [Battlesnake CLI](https://github.com/BattlesnakeOfficial/rules/tree/main/cli):
 
 ```sh
 battlesnake play -W 11 -H 11 --name YAblo4ko --url http://localhost:8000 -g solo --browser
 ```
 
-Deployment notes: use a long-running process (gunicorn with `gthread`, not a serverless cold start — a cold start is a missed deadline), and pick the arena engine region close to the host: the adaptive budget is calibrated on a few hundred milliseconds of overhead, not a second.
+Про деплой: нужен долгоживущий процесс (gunicorn с `gthread`, а не serverless с холодным стартом — холодный старт это пропущенный дедлайн), и регион аренного движка стоит выбирать рядом с хостом: адаптивный бюджет калибруется на сотнях миллисекунд расходов, а не на секунде.
 
-## Layout
+## Структура
 
-| Path | What |
+| Путь | Что |
 |:---|:---|
-| `main.py` | API handlers and appearance |
-| `server.py`, `wsgi.py` | Flask app, production entry point |
-| `snake/brain.py` | move decision, tie-break, fallback |
-| `snake/search.py` | iterative-deepening paranoid alpha-beta |
-| `snake/evaluate.py` | position evaluation and all weights |
-| `snake/game.py` | board model and exact Standard rules |
-| `snake/engine.c`, `snake/cengine.py` | C port of the search and its ctypes bridge |
-| `snake/timing.py` | adaptive think budget |
-| `snake/bots.py`, `simulate.py` | reference opponents and the local simulator |
-| `tests/` | unit tests |
-| `.agents/memory/` | working notes: tournament format, rival analysis, tuning log |
+| `main.py` | обработчики API и внешний вид |
+| `server.py`, `wsgi.py` | Flask-приложение, точка входа для продакшна |
+| `snake/brain.py` | выбор хода, разрешение ничьих, fallback |
+| `snake/search.py` | итеративно углубляемый параноидальный альфа-бета |
+| `snake/evaluate.py` | оценка позиции и все веса |
+| `snake/game.py` | модель доски и точные правила Standard |
+| `snake/engine.c`, `snake/cengine.py` | C-порт поиска и мост через ctypes |
+| `snake/timing.py` | адаптивный бюджет на размышление |
+| `snake/bots.py`, `simulate.py` | эталонные соперники и локальный симулятор |
+| `tests/` | юнит-тесты |
+| `.agents/memory/` | рабочие заметки: формат турнира, разбор соперника, журнал тюнинга |
 
-## Notes for whoever edits this next
+## Тем, кто будет это править
 
-- **`engine.c` mirrors Python; keep them in sync.** Any change to `search.py`, `evaluate.py` or `game.step` must be repeated in `engine.c`, and a new weight must be added to `WEIGHT_NAMES` (`cengine.py`) *and* to the `W_*` enum in `engine.c` in the same order. The C version is what actually plays.
-- **Tuning lives in `Weights`.** Keep the evidence next to the number. Measure with ≥40 games, in both modes, rerunning the baseline in the same session — baselines drift by ~0.08 underdog points between sessions.
-- **The clock is part of the strategy.** A deeper search that answers late is a worse snake than a shallow one that answers in time.
+- **`engine.c` повторяет Python; держи их в синхроне.** Любое изменение в `search.py`, `evaluate.py` или `game.step` должно быть повторено в `engine.c`, а новый вес — добавлен в `WEIGHT_NAMES` (`cengine.py`) **и** в перечисление `W_*` в `engine.c` в том же порядке. Играет на арене именно C-версия.
+- **Тюнинг живёт в `Weights`.** Держи замер рядом с числом. Мерь на ≥40 играх, в обоих режимах, перезапуская базовую линию в той же сессии — базовые результаты между сессиями гуляют на ~0.08 очка андердога.
+- **Часы — часть стратегии.** Более глубокий поиск, который отвечает поздно, хуже мелкого, который отвечает вовремя.
